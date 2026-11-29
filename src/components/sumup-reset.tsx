@@ -1,7 +1,7 @@
 "use client";
 
 import { startTransition, useActionState, useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, FileSpreadsheet, RotateCcw } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Eye, FileSpreadsheet, RotateCcw, X } from "lucide-react";
 import { Modal } from "./modal";
 import type { ResetState } from "@/lib/import-state";
 
@@ -13,7 +13,7 @@ const sameWord = (s: string) =>
 
 function ResetForm({ action, live, today, close }: { action: ResetAction; live: boolean; today: string; close: () => void }) {
   const [state, dispatch, pending] = useActionState(action, null);
-  // Fichier gardé en mémoire entre l'aperçu et la confirmation (voir ProductCsvActions)
+  // Fichier (facultatif) gardé en mémoire entre l'aperçu et la confirmation (voir ProductCsvActions)
   const [file, setFile] = useState<File | null>(null);
   // Par défaut : ventes du jour uniquement (choisir une date antérieure pour reprendre plus d'historique)
   const [since, setSince] = useState(today);
@@ -22,14 +22,19 @@ function ResetForm({ action, live, today, close }: { action: ResetAction; live: 
   const inputRef = useRef<HTMLInputElement>(null);
 
   const submit = (mode: "preview" | "apply", f: File | null = file, s: string = since) => {
-    if (!f) return;
     const fd = new FormData();
-    fd.append("file", f);
+    if (f) fd.append("file", f);
     fd.append("since", s);
     fd.append("mode", mode);
     if (ack) fd.append("ack", "1");
     fd.append("confirm", confirm);
     startTransition(() => dispatch(fd));
+  };
+  // Tout changement de paramètre relance l'aperçu s'il est déjà affiché (et invalide la confirmation)
+  const changed = (f: File | null, s: string) => {
+    setAck(false);
+    setConfirm("");
+    if (state?.mode === "preview" || f !== file) submit("preview", f, s);
   };
 
   if (state?.mode === "applied" && state.result) {
@@ -60,11 +65,12 @@ function ResetForm({ action, live, today, close }: { action: ResetAction; live: 
           <p className="text-base font-semibold">Attention : cette opération écrase la base de données.</p>
           <ul className="mt-2 list-disc space-y-1 pl-5">
             <li>
-              <strong>Tous les produits</strong> (et leurs demandes de modification, mouvements de stock) sont remplacés par ceux du fichier SumUp.
+              <strong>Toutes les ventes</strong> sont supprimées puis réimportées depuis l&apos;API SumUp à partir de la date choisie ; les
+              attributions manuelles sont perdues.
             </li>
             <li>
-              <strong>Toutes les ventes</strong> sont supprimées puis réimportées depuis SumUp à partir de la date choisie ; les attributions manuelles
-              sont perdues.
+              <strong>Tous les produits</strong> (et leurs demandes de modification, mouvements de stock) sont remplacés : reconstruits à partir des
+              articles vendus, ou repris de l&apos;export CSV des articles s&apos;il est fourni.
             </li>
             <li>
               <strong>Tous les reversements</strong> (mois clôturés, paiements marqués) sont supprimés.
@@ -78,12 +84,13 @@ function ResetForm({ action, live, today, close }: { action: ResetAction; live: 
       </div>
 
       <ol className="list-decimal space-y-1 pl-5 text-sm text-muted">
+        <li>Choisissez la date de départ des ventes à réimporter depuis l&apos;API SumUp.</li>
         <li>
-          Dans SumUp (me.sumup.com › Articles), <strong className="text-ink">exportez les articles</strong> au format CSV, juste avant la
-          réinitialisation : leur stock (colonne Quantity) devient le stock du site.
+          <strong className="text-ink">Facultatif</strong> : ajoutez l&apos;export CSV des articles (me.sumup.com › Articles › Exporter) pour
+          recréer le catalogue complet avec ses stocks. Sans fichier, seuls les articles vendus depuis la date choisie sont recréés, avec un stock à 0
+          (SumUp ne donne pas accès à son catalogue par l&apos;API).
         </li>
-        <li>La colonne Category de chaque article doit contenir la marque du créateur.</li>
-        <li>Choisissez la date de départ des ventes, puis le fichier : un aperçu s&apos;affiche avant toute modification.</li>
+        <li>Affichez l&apos;aperçu : rien n&apos;est modifié avant votre confirmation.</li>
       </ol>
 
       <div className="grid gap-4 sm:grid-cols-[auto_1fr] sm:items-end">
@@ -98,7 +105,7 @@ function ResetForm({ action, live, today, close }: { action: ResetAction; live: 
             max={today}
             onChange={(e) => {
               setSince(e.target.value);
-              if (file && e.target.value) submit("preview", file, e.target.value);
+              if (e.target.value) changed(file, e.target.value);
             }}
             className="input"
           />
@@ -108,30 +115,57 @@ function ResetForm({ action, live, today, close }: { action: ResetAction; live: 
             ref={inputRef}
             type="file"
             accept=".csv,text/csv"
-            aria-label="Export CSV des articles SumUp"
+            aria-label="Export CSV des articles SumUp (facultatif)"
             className="hidden"
             onChange={(e) => {
               const f = e.currentTarget.files?.[0] ?? null;
-              setFile(f);
               e.currentTarget.value = "";
-              if (f) submit("preview", f);
+              if (f) {
+                setFile(f);
+                changed(f, since);
+              }
             }}
           />
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => inputRef.current?.click()}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-line py-3 text-muted transition hover:border-sage-400 hover:bg-sage-50 hover:text-ink disabled:opacity-60"
-          >
-            <FileSpreadsheet size={20} aria-hidden />
-            {pending ? "Analyse…" : (file?.name ?? "Choisir l'export CSV des articles SumUp")}
-          </button>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => inputRef.current?.click()}
+              className="flex flex-1 items-center justify-center gap-2 rounded-xl border-2 border-dashed border-line py-3 text-muted transition hover:border-sage-400 hover:bg-sage-50 hover:text-ink disabled:opacity-60"
+            >
+              <FileSpreadsheet size={20} aria-hidden />
+              {file?.name ?? "Export CSV des articles (facultatif)"}
+            </button>
+            {file && (
+              <button
+                type="button"
+                disabled={pending}
+                className="btn btn-outline px-3"
+                title="Retirer le fichier"
+                onClick={() => {
+                  setFile(null);
+                  changed(null, since);
+                }}
+              >
+                <X size={16} aria-hidden />
+                <span className="sr-only">Retirer le fichier</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
       {!live && (
         <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          SumUp est en mode simulation : les ventes seront supprimées mais aucune ne sera réimportée.
+          SumUp est en mode simulation : aucune vente ne sera réimportée ; seul l&apos;export CSV des articles permet de recréer les produits.
         </p>
+      )}
+
+      {!s && (
+        <div className="flex justify-end">
+          <button type="button" className="btn btn-dark" disabled={pending || !since} onClick={() => submit("preview")}>
+            <Eye size={16} aria-hidden /> {pending ? "Lecture des ventes SumUp…" : "Afficher l'aperçu"}
+          </button>
+        </div>
       )}
 
       {state?.error && (
@@ -158,7 +192,7 @@ function ResetForm({ action, live, today, close }: { action: ResetAction; live: 
       )}
 
       {s && (
-        <div className="grid gap-4 sm:grid-cols-2" aria-live="polite">
+        <div className={`grid gap-4 sm:grid-cols-2 ${pending ? "opacity-60" : ""}`} aria-live="polite">
           <div className="rounded-xl border border-danger-100 p-4">
             <p className="font-semibold text-danger-600">Supprimé</p>
             <ul className="mt-1 space-y-0.5 text-sm">
@@ -171,16 +205,23 @@ function ResetForm({ action, live, today, close }: { action: ResetAction; live: 
           <div className="rounded-xl border border-line p-4">
             <p className="font-semibold">Recréé depuis SumUp</p>
             <ul className="mt-1 space-y-0.5 text-sm">
-              <li>{s.products} produit(s) actifs</li>
+              <li>{s.salesToImport === null ? "aucune vente (mode simulation)" : `${s.salesToImport} vente(s) depuis le ${s.since} (API)`}</li>
               <li>
-                {s.salesToImport === null ? "aucune vente (mode simulation)" : `${s.salesToImport} vente(s) depuis le ${s.since}`}
+                {s.products} produit(s) actifs {s.source === "api" ? "(articles vendus, stock 0)" : "(export CSV, avec stocks)"}
               </li>
               <li>{s.newCreators.length} nouveau(x) créateur(s), sans accès</li>
             </ul>
           </div>
+          {s.source === "api" && s.products < s.current.products && (
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 sm:col-span-2">
+              {s.current.products} produit(s) aujourd&apos;hui, {s.products} recréé(s) : les articles non vendus depuis le {s.since} disparaîtront du
+              catalogue et tous les stocks seront à 0. Choisissez une date antérieure ou ajoutez l&apos;export CSV des articles pour les conserver.
+            </p>
+          )}
           <div className="sm:col-span-2">
             <p className="text-sm font-semibold">Produits par marque</p>
             <ul className="mt-1 max-h-40 space-y-0.5 overflow-y-auto text-sm text-muted">
+              {s.byBrand.length === 0 && <li className="italic">Aucun produit à recréer.</li>}
               {s.byBrand.map((b) => (
                 <li key={b.brand}>
                   {b.brand} : {b.count} produit(s)
@@ -190,8 +231,20 @@ function ResetForm({ action, live, today, close }: { action: ResetAction; live: 
             </ul>
             {s.creatorsWithoutProducts.length > 0 && (
               <p className="mt-2 text-sm text-amber-800">
-                Sans aucun produit dans le fichier (catalogue vide après réinitialisation) : {s.creatorsWithoutProducts.join(", ")}.
+                Sans aucun produit après réinitialisation : {s.creatorsWithoutProducts.join(", ")}.
               </p>
+            )}
+            {s.skipped.length > 0 && (
+              <details className="mt-2 text-sm">
+                <summary className="cursor-pointer text-amber-800">
+                  {s.skipped.length} article(s) vendu(s) non recréé(s) : leurs ventes seront « à attribuer » (page Ventes)
+                </summary>
+                <ul className="mt-1 max-h-32 space-y-0.5 overflow-y-auto text-muted">
+                  {s.skipped.map((m, i) => (
+                    <li key={i}>{m}</li>
+                  ))}
+                </ul>
+              </details>
             )}
           </div>
         </div>
@@ -209,13 +262,7 @@ function ResetForm({ action, live, today, close }: { action: ResetAction; live: 
             <label className="label" htmlFor="reset-confirm">
               Pour confirmer, saisissez {CONFIRM_WORD}
             </label>
-            <input
-              id="reset-confirm"
-              value={confirm}
-              onChange={(e) => setConfirm(e.target.value)}
-              autoComplete="off"
-              className="input uppercase"
-            />
+            <input id="reset-confirm" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" className="input uppercase" />
           </div>
         </div>
       )}

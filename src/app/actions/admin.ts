@@ -20,7 +20,17 @@ import { readCsv, uploadedCsv } from "@/lib/product-import";
 import { applyAdminImport, describeAdminUpdate, planAdminImport } from "@/lib/product-import-admin";
 import { PRODUCT_STATUS_LABEL, VAT_HINT, VAT_RATES, parseVatRate } from "@/lib/constants";
 import type { ImportState, ResetState } from "@/lib/import-state";
-import { RESET_CONFIRM_WORD, applyReset, countSumUpSales, fetchSumUpSales, isResetConfirmed, parseSinceDate, planReset } from "@/lib/sumup-reset";
+import {
+  RESET_CONFIRM_WORD,
+  applyReset,
+  countSumUpSales,
+  fetchSumUpSales,
+  isResetConfirmed,
+  parseSinceDate,
+  planReset,
+  productsFromSales,
+  type SalesFetch,
+} from "@/lib/sumup-reset";
 import { withSumUpLock } from "@/lib/sumup/sync";
 import { isReferenceTaken } from "@/lib/products";
 import { formulaError, looksLikeFormula } from "@/lib/text";
@@ -319,32 +329,61 @@ export async function importAllProductsAction(_p: ImportState, fd: FormData): Pr
 }
 
 /**
- * Réinitialisation de la base depuis SumUp : produits remplacés par l'export des articles de la caisse,
- * ventes réimportées depuis l'API, reversements supprimés ; créateurs conservés (nouvelles marques ajoutées).
+ * Plan de réinitialisation. Produits : export CSV des articles de la caisse s'il est fourni (catalogue
+ * complet + stocks), sinon reconstruits depuis les ventes lues par l'API (SumUp n'expose pas son catalogue).
+ * Non exportée : dans un fichier "use server", toute fonction exportée devient appelable depuis le navigateur.
+ */
+async function buildResetPlan(csvText: string | null, sales: SalesFetch | null) {
+  if (csvText !== null) {
+    const { rows, errors } = readCsv(csvText, { admin: true, skuOptional: true });
+    return { plan: await planReset(rows, errors), skipped: [] as string[] };
+  }
+  const creators = await prisma.creator.findMany({ select: { name: true } });
+  const derived = productsFromSales(sales?.transactions ?? [], creators.map((c) => c.name));
+  const plan = await planReset(derived.rows, []);
+  // Mode API : une ligne de vente inexploitable n'empêche pas la réinitialisation (vente « à attribuer »)
+  const skipped = [...derived.skipped, ...plan.errors.map((e) => e.message)];
+  return { plan: { ...plan, errors: [] }, skipped };
+}
+
+/**
+ * Réinitialisation de la base depuis SumUp : ventes réimportées depuis l'API, produits reconstruits
+ * (export CSV facultatif), reversements supprimés ; créateurs conservés (nouvelles marques ajoutées).
  */
 export async function resetFromSumUpAction(_p: ResetState, fd: FormData): Promise<ResetState> {
   const admin = await requireAdmin();
   const since = parseSinceDate(fd.get("since"));
-  if (!since) return { error: "Date de départ des ventes invalide (passée, au format AAAA-MM-JJ)." };
-  const upload = await uploadedCsv(fd);
-  if ("error" in upload) return { error: upload.error };
+  if (!since) return { error: "Date de départ des ventes invalide (jusqu'à aujourd'hui, au format AAAA-MM-JJ)." };
+  const file = fd.get("file");
+  let csvText: string | null = null;
+  if (file instanceof File && file.size > 0) {
+    const upload = await uploadedCsv(fd);
+    if ("error" in upload) return { error: upload.error };
+    csvText = upload.text;
+  }
 
-  const { rows, errors } = readCsv(upload.text, { admin: true, skuOptional: true });
-  const plan = await planReset(rows, errors);
+  // Aperçu : avec fichier, simple comptage des ventes ; sans fichier, détail nécessaire pour reconstruire les produits
+  let salesToImport: number | null;
+  let previewSales: SalesFetch | null = null;
+  try {
+    if (csvText === null) {
+      previewSales = await fetchSumUpSales(since);
+      salesToImport = previewSales.mode === "live" ? previewSales.transactions.length : null;
+    } else salesToImport = await countSumUpSales(since);
+  } catch (e) {
+    return { error: `SumUp : ${e instanceof Error ? e.message : String(e)} Rien n'a été modifié.` };
+  }
+  const { plan, skipped } = await buildResetPlan(csvText, previewSales);
   const newKeys = new Set(plan.newCreators);
   const byBrand = new Map<string, number>();
   for (const p of plan.products) byBrand.set(p.brand, (byBrand.get(p.brand) ?? 0) + 1);
 
-  let salesToImport: number | null;
-  try {
-    salesToImport = await countSumUpSales(since);
-  } catch (e) {
-    return { error: `SumUp : ${e instanceof Error ? e.message : String(e)} Rien n'a été modifié.` };
-  }
   const preview: ResetState = {
     mode: "preview",
     errors: plan.errors,
     summary: {
+      source: csvText === null ? "api" : "csv",
+      skipped,
       since: since.toLocaleDateString("fr-FR"),
       products: plan.products.length,
       byBrand: [...byBrand].map(([brand, count]) => ({ brand, count, isNew: newKeys.has(brand) })).sort((a, b) => a.brand.localeCompare(b.brand, "fr")),
@@ -355,16 +394,27 @@ export async function resetFromSumUpAction(_p: ResetState, fd: FormData): Promis
     },
   };
   if (fd.get("mode") !== "apply" || plan.errors.length) return preview;
-  if (plan.products.length === 0) return { ...preview, error: "Le fichier ne contient aucun produit." };
+  if (plan.products.length === 0)
+    return {
+      ...preview,
+      error:
+        csvText === null
+          ? "Aucun produit à recréer : aucune vente depuis cette date. Choisissez une date antérieure ou ajoutez l'export CSV des articles."
+          : "Le fichier ne contient aucun produit.",
+    };
   if (fd.get("ack") !== "1") return { ...preview, error: "Cochez la case d'avertissement pour confirmer." };
   if (!isResetConfirmed(fd.get("confirm"))) return { ...preview, error: `Pour confirmer, saisissez ${RESET_CONFIRM_WORD}.` };
 
   const startedAt = new Date();
   try {
     const result = await withSumUpLock(async () => {
-      // Téléchargement complet AVANT toute suppression : une erreur SumUp n'efface rien
+      // Téléchargement complet AVANT toute suppression : une erreur SumUp n'efface rien.
+      // Le plan est recalculé sur ces données fraîches (ventes passées depuis l'aperçu).
       const sales = await fetchSumUpSales(since);
-      return applyReset(admin.id, plan, sales, startedAt);
+      const fresh = (await buildResetPlan(csvText, sales)).plan;
+      if (fresh.errors.length) throw new Error("le fichier contient des erreurs.");
+      if (fresh.products.length === 0) throw new Error("aucun produit à recréer.");
+      return applyReset(admin.id, fresh, sales, startedAt);
     });
     if (!result) return { ...preview, error: "Une synchronisation SumUp est en cours : réessayez dans une minute." };
     revalidatePath("/", "layout");

@@ -31,6 +31,13 @@ test("admin : réinitialisation de la base depuis l'export SumUp", async ({ page
   await page.getByRole("button", { name: "Réinitialiser depuis SumUp" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("cette opération écrase la base de données");
+
+  // Sans fichier : produits reconstruits depuis les ventes de l'API ; en simulation il n'y en a aucune → refus
+  await dialog.getByRole("button", { name: "Afficher l'aperçu" }).click();
+  await expect(dialog).toContainText("Aucun produit à recréer.");
+  await expect(dialog.getByRole("button", { name: "Réinitialiser la base" })).toHaveCount(0);
+
+  // Avec l'export CSV des articles (facultatif) : catalogue complet et stocks
   await dialog.getByLabel("Export CSV des articles SumUp").setInputFiles({ name: "articles.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
 
   // Aperçu : rien n'est encore modifié

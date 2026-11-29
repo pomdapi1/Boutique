@@ -268,6 +268,68 @@ export async function applyReset(adminId: string, plan: ResetPlan, sales: SalesF
   };
 }
 
+/**
+ * Produits reconstruits à partir des ventes lues par l'API (SumUp n'expose pas son catalogue) :
+ * un produit par article vendu, marque déduite du nom « Marque - Nom » (ou ancien « 012 - Nom - Marque »),
+ * prix de la vente la plus récente, stock 0 (inconnu : à compléter ensuite).
+ * Les lignes sans marque (montant libre, article mal nommé) sont ignorées : leurs ventes
+ * seront « à attribuer » dans la page Ventes.
+ */
+export function productsFromSales(
+  transactions: NormalizedTransaction[],
+  creatorNames: string[],
+): { rows: SheetRow[]; skipped: string[] } {
+  const known = new Map(creatorNames.map((n) => [norm(n), n]));
+  const byKey = new Map<string, SheetRow>();
+  const skipped = new Map<string, string>();
+  const ordered = [...transactions].sort((a, b) => a.occurredAt.getTime() - b.occurredAt.getTime());
+
+  for (const t of ordered) {
+    for (const l of t.lines) {
+      const itemName = l.name.trim();
+      if (!itemName) continue;
+      const seps = [...itemName.matchAll(/\s+[-–—]\s+/g)];
+      const seg = (i: number) =>
+        itemName.slice(i === 0 ? 0 : seps[i - 1]!.index! + seps[i - 1]![0].length, i < seps.length ? seps[i]!.index : undefined).trim();
+      const legacy = seps.length >= 2 && /^\d{1,4}$/.test(seg(0));
+
+      let brand: string | undefined;
+      // 1. Préfixe correspondant à un créateur connu (une marque peut contenir « - »)
+      for (const m of seps) {
+        const c = known.get(norm(itemName.slice(0, m.index)));
+        if (c) {
+          brand = c;
+          break;
+        }
+      }
+      // 2. Ancien format « 012 - Nom - Marque », puis nouvelle marque « Marque - Nom »
+      if (!brand && legacy) brand = known.get(norm(seg(seps.length))) ?? seg(seps.length);
+      if (!brand && seps.length >= 1) brand = seg(0);
+      if (!brand) {
+        skipped.set(itemName, "pas de marque dans le nom (attendu « Marque - Nom »)");
+        continue;
+      }
+      if (l.unitPriceCents <= 0) {
+        skipped.set(itemName, "prix nul");
+        continue;
+      }
+      const key = `${norm(brand)}|${normalize(productNameFromItemName(itemName, brand))}`;
+      // Ventes triées par date : la dernière fixe le prix
+      byKey.set(key, {
+        line: 0,
+        itemName,
+        brand,
+        reference: "",
+        priceCents: l.unitPriceCents,
+        quantity: 0,
+        itemId: null,
+        variantId: null,
+      });
+    }
+  }
+  return { rows: [...byKey.values()], skipped: [...skipped].map(([name, why]) => `« ${name} » : ${why}`) };
+}
+
 /** Confirmation saisie : « réinitialiser », sans tenir compte des accents ni de la casse. */
 export function isResetConfirmed(value: unknown): boolean {
   return norm(String(value ?? "")) === norm(RESET_CONFIRM_WORD);

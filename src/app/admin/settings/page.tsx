@@ -128,8 +128,8 @@ export default async function SettingsPage() {
         <div className="flex-1">
           <h2 className="text-lg font-semibold">Réinitialiser la base depuis SumUp</h2>
           <p className="mt-1 text-sm text-muted">
-            Remplace tous les produits par l&apos;export des articles de la caisse, réimporte les ventes depuis SumUp et supprime les reversements.
-            Les créateurs et leurs comptes sont conservés.
+            Réimporte les ventes depuis l&apos;API SumUp, reconstruit les produits (export CSV des articles facultatif) et supprime les
+            reversements. Les créateurs et leurs comptes sont conservés.
           </p>
         </div>
         <SumUpResetButton action={resetFromSumUpAction} live={cfg.mode === "live"} today={parisToday()} />

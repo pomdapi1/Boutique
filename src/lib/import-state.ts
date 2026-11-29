@@ -15,6 +15,10 @@ export type ResetState = {
   error?: string;
   errors?: { line: number; message: string }[];
   summary?: {
+    /** api : produits reconstruits depuis les ventes (stock 0) ; csv : export des articles de la caisse. */
+    source: "api" | "csv";
+    /** Articles vendus non recréés (sans marque, prix nul…) : leurs ventes seront à attribuer. */
+    skipped: string[];
     since: string;
     products: number;
     byBrand: { brand: string; count: number; isNew: boolean }[];
