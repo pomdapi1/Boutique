@@ -40,13 +40,23 @@ type ExportProduct = {
   sumupVariantId: string | null;
 };
 
+/**
+ * Nom d'article écrit dans l'export : nom de la caisse, sauf s'il suit l'ancien format avec code
+ * interne (« 012 - Nom - Marque ») → nom courant « Marque - Nom ». Réimporté dans SumUp, le fichier
+ * renomme ces articles ; les ventes restent reconnues sous l'ancien comme sous le nouveau nom.
+ */
+export function exportItemName(p: { name: string; sumupName: string | null }, brand: string): string {
+  if (p.sumupName && !/^\s*\d{1,4}\s*[-–—]\s/.test(p.sumupName)) return p.sumupName;
+  return canonicalSumupName({ name: p.name, creatorName: brand });
+}
+
 /** CSV au format SumUp (importable tel quel dans la caisse). */
 export function productsToSumUpCsv(items: { product: ExportProduct; brand: string }[]): string {
   return toCsv([
     [...SUMUP_HEADERS],
     ...items.map(({ product: p, brand }) =>
       sumupCsvRow({
-        itemName: p.sumupName ?? canonicalSumupName({ name: p.name, creatorName: brand }),
+        itemName: exportItemName(p, brand),
         brand,
         reference: p.reference,
         priceCents: p.priceCents,
