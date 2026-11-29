@@ -405,6 +405,8 @@ export async function resetFromSumUpAction(_p: ResetState, fd: FormData): Promis
           : "Le fichier ne contient aucun produit.",
     };
   if (fd.get("ack") !== "1") return { ...preview, error: "Cochez la case d'avertissement pour confirmer." };
+  if (csvText === null && fd.get("nofile") !== "1")
+    return { ...preview, error: "Sans l'export CSV des articles, les stocks seront à 0 : ajoutez le fichier, ou cochez la case de confirmation." };
   if (!isResetConfirmed(fd.get("confirm"))) return { ...preview, error: `Pour confirmer, saisissez ${RESET_CONFIRM_WORD}.` };
 
   const startedAt = new Date();

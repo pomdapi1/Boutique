@@ -3,6 +3,7 @@
 import { startTransition, useActionState, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Eye, FileSpreadsheet, RotateCcw, X } from "lucide-react";
 import { Modal } from "./modal";
+import { cn } from "@/lib/utils";
 import type { ResetState } from "@/lib/import-state";
 
 type ResetAction = (prev: ResetState, fd: FormData) => Promise<ResetState>;
@@ -30,6 +31,8 @@ function ResetForm({
   // Par défaut : ventes du 1er janvier 2026 à aujourd'hui
   const [since, setSince] = useState(defaultSince);
   const [ack, setAck] = useState(false);
+  // Sans fichier : confirmation explicite que les stocks seront à 0
+  const [noFileAck, setNoFileAck] = useState(false);
   const [confirm, setConfirm] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -39,12 +42,14 @@ function ResetForm({
     fd.append("since", s);
     fd.append("mode", mode);
     if (ack) fd.append("ack", "1");
+    if (noFileAck && !f) fd.append("nofile", "1");
     fd.append("confirm", confirm);
     startTransition(() => dispatch(fd));
   };
   // Tout changement de paramètre relance l'aperçu s'il est déjà affiché (et invalide la confirmation)
   const changed = (f: File | null, s: string) => {
     setAck(false);
+    setNoFileAck(false);
     setConfirm("");
     if (state?.mode === "preview" || f !== file) submit("preview", f, s);
   };
@@ -95,20 +100,19 @@ function ResetForm({
         </div>
       </div>
 
-      <ol className="list-decimal space-y-1 pl-5 text-sm text-muted">
-        <li>Choisissez la date de départ des ventes à réimporter depuis l&apos;API SumUp.</li>
-        <li>
-          <strong className="text-ink">Facultatif</strong> : ajoutez l&apos;export CSV des articles (me.sumup.com › Articles › Exporter) pour
-          recréer le catalogue complet avec ses stocks. Sans fichier, seuls les articles vendus depuis la date choisie sont recréés, avec un stock à 0
-          (SumUp ne donne pas accès à son catalogue par l&apos;API).
-        </li>
-        <li>Affichez l&apos;aperçu : rien n&apos;est modifié avant votre confirmation.</li>
-      </ol>
+      <div className="space-y-2">
+        <p className="font-semibold">1. Export CSV des articles SumUp — nécessaire pour les stocks</p>
+        <p className="text-sm text-muted">
+          me.sumup.com › Articles › Exporter, juste avant la réinitialisation. Il apporte le catalogue complet, les références SKU et les{" "}
+          <strong className="text-ink">quantités en stock</strong> : SumUp ne fournit pas les stocks par son API. Sans ce fichier, seuls les articles
+          vendus depuis la date choisie sont recréés, avec un stock à 0.
+        </p>
+      </div>
 
-      <div className="grid gap-4 sm:grid-cols-[auto_1fr] sm:items-end">
-        <div>
+      <div className="grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
+        <div className="sm:order-2">
           <label className="label" htmlFor="reset-since">
-            Ventes à réimporter depuis le
+            2. Ventes à réimporter depuis le
           </label>
           <input
             id="reset-since"
@@ -122,12 +126,12 @@ function ResetForm({
             className="input"
           />
         </div>
-        <div>
+        <div className="sm:order-1">
           <input
             ref={inputRef}
             type="file"
             accept=".csv,text/csv"
-            aria-label="Export CSV des articles SumUp (facultatif)"
+            aria-label="Export CSV des articles SumUp"
             className="hidden"
             onChange={(e) => {
               const f = e.currentTarget.files?.[0] ?? null;
@@ -143,10 +147,13 @@ function ResetForm({
               type="button"
               disabled={pending}
               onClick={() => inputRef.current?.click()}
-              className="flex flex-1 items-center justify-center gap-2 rounded-xl border-2 border-dashed border-line py-3 text-muted transition hover:border-sage-400 hover:bg-sage-50 hover:text-ink disabled:opacity-60"
+              className={cn(
+                "flex flex-1 items-center justify-center gap-2 rounded-xl border-2 border-dashed py-3 transition hover:bg-sage-50 hover:text-ink disabled:opacity-60",
+                file ? "border-sage-400 bg-sage-50 font-medium text-ink" : "border-sage-300 text-muted hover:border-sage-400",
+              )}
             >
               <FileSpreadsheet size={20} aria-hidden />
-              {file?.name ?? "Export CSV des articles (facultatif)"}
+              {file?.name ?? "Choisir l'export CSV des articles"}
             </button>
             {file && (
               <button
@@ -288,6 +295,20 @@ function ResetForm({
               J&apos;ai fait une sauvegarde et je comprends que produits, ventes et reversements actuels seront définitivement remplacés.
             </span>
           </label>
+          {s!.source === "api" && (
+            <label className="flex items-start gap-3 text-sm">
+              <input
+                type="checkbox"
+                checked={noFileAck}
+                onChange={(e) => setNoFileAck(e.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-danger-600"
+              />
+              <span>
+                Je réinitialise <strong>sans l&apos;export CSV</strong> : tous les stocks seront à 0 et seuls les {s!.products} articles vendus
+                depuis le {s!.since} seront recréés.
+              </span>
+            </label>
+          )}
           <div>
             <label className="label" htmlFor="reset-confirm">
               Pour confirmer, saisissez {CONFIRM_WORD}
@@ -302,7 +323,7 @@ function ResetForm({
           Annuler
         </button>
         {canApply && (
-          <button type="button" className="btn btn-danger-solid" disabled={pending || !ack || !sameWord(confirm)} onClick={() => submit("apply")}>
+          <button type="button" className="btn btn-danger-solid" disabled={pending || !ack || (s!.source === "api" && !noFileAck) || !sameWord(confirm)} onClick={() => submit("apply")}>
             <RotateCcw size={16} aria-hidden /> {pending ? "Réinitialisation en cours… (ne fermez pas la page)" : "Réinitialiser la base"}
           </button>
         )}
