@@ -57,9 +57,8 @@ function summarize(items: LoadedItem[]) {
   return { ...b, salesCount, avgTicketCents: salesCount ? Math.round(b.grossCents / salesCount) : 0 };
 }
 
-/** withCodes=false : libellés sans le code "012 - " (espace créateur). */
-export async function computeStats(scope: Scope, key: MonthKey, opts: { withCodes?: boolean } = {}): Promise<StatsResult> {
-  const withCodes = opts.withCodes ?? true;
+/** Libellés produits sans le code interne « 012 - » ; vue boutique : « Nom — Marque ». */
+export async function computeStats(scope: Scope, key: MonthKey): Promise<StatsResult> {
   const months = lastMonths(key, 12);
   const { end } = monthRange(key);
   const { start: seriesStart } = monthRange(months[0]!);
@@ -90,7 +89,7 @@ export async function computeStats(scope: Scope, key: MonthKey, opts: { withCode
   for (const it of currentItems) {
     const key = it.productId ?? `label:${it.label}`;
     const brand = "all" in scope && it.creator ? ` — ${it.creator.name}` : "";
-    const label = it.product ? (withCodes ? `${it.product.code} - ${it.product.name}` : `${it.product.name}${brand}`) : it.label;
+    const label = it.product ? `${it.product.name}${brand}` : it.label;
     const cur = perProduct.get(key) ?? { id: key, label, qty: 0, cents: 0 };
     cur.qty += it.quantity;
     cur.cents += it.totalCents;

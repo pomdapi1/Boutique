@@ -15,7 +15,7 @@ export default async function StatsPage({ searchParams }: { searchParams: SP }) 
   const month = parseMonthKey(sp.m);
 
   const [stats, outOfStock] = await Promise.all([
-    computeStats({ creatorId: creator.id }, month, { withCodes: false }),
+    computeStats({ creatorId: creator.id }, month),
     prisma.product.count({ where: { creatorId: creator.id, status: "ACTIVE", stock: { lte: 0 } } }),
   ]);
 

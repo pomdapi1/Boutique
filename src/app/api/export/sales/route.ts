@@ -30,7 +30,7 @@ export async function GET(req: NextRequest) {
     breakdown: breakdown(items),
     items: items.map((i) => ({
       occurredAt: i.sale.occurredAt,
-      label: i.product ? `${i.product.code} - ${i.product.name}` : i.label,
+      label: i.product ? i.product.name : i.label,
       quantity: i.quantity,
       paymentType: i.sale.paymentType,
       totalCents: i.totalCents,

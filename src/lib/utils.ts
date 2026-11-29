@@ -13,8 +13,9 @@ export function initials(name: string): string {
     .join("") || name.slice(0, 2).toUpperCase();
 }
 
-export function productLabel(p: { code: string; name: string }): string {
-  return `${p.code} - ${p.name}`;
+/** Libellé d'un produit dans les notifications : son nom, sans le code interne. */
+export function productLabel(p: { name: string }): string {
+  return p.name;
 }
 
 export function pickParam(v: string | string[] | undefined): string | undefined {
