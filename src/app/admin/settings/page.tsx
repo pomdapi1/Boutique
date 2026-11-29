@@ -8,7 +8,8 @@ import { KitUpload } from "@/components/kit-upload";
 import { BRAND_NAME } from "@/components/brand-logo";
 import { PageHeader, Pill } from "@/components/ui";
 import { ActionForm, SubmitButton } from "@/components/action-form";
-import { syncNowAction, testSumUpAction, updateSettingsAction } from "@/app/actions/admin";
+import { resetFromSumUpAction, syncNowAction, testSumUpAction, updateSettingsAction } from "@/app/actions/admin";
+import { SumUpResetButton } from "@/components/sumup-reset";
 
 export default async function SettingsPage() {
   const cfg = sumupConfig();
@@ -121,6 +122,17 @@ export default async function SettingsPage() {
           }
         />
       </div>
+
+      <section className="mt-10 flex flex-col gap-4 rounded-2xl border border-danger-100 bg-white p-6 sm:flex-row sm:items-center">
+        <div className="flex-1">
+          <h2 className="text-lg font-semibold">Réinitialiser la base depuis SumUp</h2>
+          <p className="mt-1 text-sm text-muted">
+            Remplace tous les produits par l&apos;export des articles de la caisse, réimporte les ventes depuis SumUp et supprime les reversements.
+            Les créateurs et leurs comptes sont conservés.
+          </p>
+        </div>
+        <SumUpResetButton action={resetFromSumUpAction} live={cfg.mode === "live"} defaultSince={`${new Date().getFullYear()}-01-01`} />
+      </section>
     </div>
   );
 }

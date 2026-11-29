@@ -15,6 +15,20 @@ export type SyncResult = {
 let running = false;
 
 /**
+ * Exécute `fn` en excluant toute synchronisation SumUp concurrente (boucle périodique,
+ * bouton « Synchroniser », réinitialisation). Renvoie null si une opération est déjà en cours.
+ */
+export async function withSumUpLock<T>(fn: () => Promise<T>): Promise<T | null> {
+  if (running) return null;
+  running = true;
+  try {
+    return await fn();
+  } finally {
+    running = false;
+  }
+}
+
+/**
  * Importe les transactions SumUp créées ou modifiées depuis la dernière synchro.
  * Idempotent : une transaction déjà importée n'est jamais dupliquée.
  */

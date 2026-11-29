@@ -136,7 +136,11 @@ export function productNameFromItemName(itemName: string, brand: string): string
 }
 
 /** rows[0] = en-tête. Retourne les lignes valides et les erreurs (numéro de ligne du fichier). */
-export function readProductRows(rows: string[][], opts: { admin?: boolean } = {}): { rows: SheetRow[]; errors: SheetError[] } {
+export function readProductRows(
+  rows: string[][],
+  /** skuOptional : SKU vide accepté (reference = "") — réinitialisation depuis un export brut de la caisse. */
+  opts: { admin?: boolean; skuOptional?: boolean } = {},
+): { rows: SheetRow[]; errors: SheetError[] } {
   const errors: SheetError[] = [];
   const header = rows[0] ?? [];
   const col: Partial<Record<ColKey, number>> = {};
@@ -145,7 +149,8 @@ export function readProductRows(rows: string[][], opts: { admin?: boolean } = {}
     const key = byNorm.get(norm(h)) ?? ALIASES[norm(h)];
     if (key && col[key] === undefined) col[key] = i;
   });
-  const missing = (["itemName", "price", "sku"] as const).filter((k) => col[k] === undefined);
+  const required = opts.skuOptional ? (["itemName", "price"] as const) : (["itemName", "price", "sku"] as const);
+  const missing = required.filter((k) => col[k] === undefined);
   if (missing.length)
     return {
       rows: [],
@@ -171,7 +176,7 @@ export function readProductRows(rows: string[][], opts: { admin?: boolean } = {}
 
     if (get("variations")) lineErrors.push("Les variantes SumUp ne sont pas gérées : une ligne par produit.");
 
-    const ref = normalizeReference(get("sku"));
+    const ref = opts.skuOptional && !get("sku") ? { value: "" } : normalizeReference(get("sku"));
     if ("error" in ref) lineErrors.push(`SKU : ${ref.error.replace(/^La référence produit est obligatoire\.$/, "obligatoire (référence du produit).")}`);
 
     const priceCents = parseEurosToCents(get("price"));
@@ -211,7 +216,7 @@ export function readProductRows(rows: string[][], opts: { admin?: boolean } = {}
   // Doublons dans le fichier : SKU par marque, Item id
   const seen = new Map<string, number>();
   for (const r of out) {
-    const keys = [`sku:${norm(r.brand ?? "")}|${r.reference}`, r.itemId ? `id:${r.itemId}` : null];
+    const keys = [r.reference ? `sku:${norm(r.brand ?? "")}|${r.reference}` : null, r.itemId ? `id:${r.itemId}` : null];
     for (const key of keys) {
       if (!key) continue;
       const first = seen.get(key);

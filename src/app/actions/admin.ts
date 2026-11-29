@@ -19,7 +19,9 @@ import { deleteCreatorFiles } from "@/lib/documents";
 import { readCsv, uploadedCsv } from "@/lib/product-import";
 import { applyAdminImport, describeAdminUpdate, planAdminImport } from "@/lib/product-import-admin";
 import { PRODUCT_STATUS_LABEL, VAT_HINT, VAT_RATES, parseVatRate } from "@/lib/constants";
-import type { ImportState } from "@/lib/import-state";
+import type { ImportState, ResetState } from "@/lib/import-state";
+import { RESET_CONFIRM_WORD, applyReset, countSumUpSales, fetchSumUpSales, isResetConfirmed, parseSinceDate, planReset } from "@/lib/sumup-reset";
+import { withSumUpLock } from "@/lib/sumup/sync";
 import { isReferenceTaken } from "@/lib/products";
 import { formulaError, looksLikeFormula } from "@/lib/text";
 import { PASSWORD_MIN } from "@/lib/constants";
@@ -314,6 +316,85 @@ export async function importAllProductsAction(_p: ImportState, fd: FormData): Pr
   const { message } = await applyAdminImport(admin.id, plan);
   revalidatePath("/admin", "layout");
   return { mode: "applied", result: { message } };
+}
+
+/**
+ * Réinitialisation de la base depuis SumUp : produits remplacés par l'export des articles de la caisse,
+ * ventes réimportées depuis l'API, reversements supprimés ; créateurs conservés (nouvelles marques ajoutées).
+ */
+export async function resetFromSumUpAction(_p: ResetState, fd: FormData): Promise<ResetState> {
+  const admin = await requireAdmin();
+  const since = parseSinceDate(fd.get("since"));
+  if (!since) return { error: "Date de départ des ventes invalide (passée, au format AAAA-MM-JJ)." };
+  const upload = await uploadedCsv(fd);
+  if ("error" in upload) return { error: upload.error };
+
+  const { rows, errors } = readCsv(upload.text, { admin: true, skuOptional: true });
+  const plan = await planReset(rows, errors);
+  const newKeys = new Set(plan.newCreators);
+  const byBrand = new Map<string, number>();
+  for (const p of plan.products) byBrand.set(p.brand, (byBrand.get(p.brand) ?? 0) + 1);
+
+  let salesToImport: number | null;
+  try {
+    salesToImport = await countSumUpSales(since);
+  } catch (e) {
+    return { error: `SumUp : ${e instanceof Error ? e.message : String(e)} Rien n'a été modifié.` };
+  }
+  const preview: ResetState = {
+    mode: "preview",
+    errors: plan.errors,
+    summary: {
+      since: since.toLocaleDateString("fr-FR"),
+      products: plan.products.length,
+      byBrand: [...byBrand].map(([brand, count]) => ({ brand, count, isNew: newKeys.has(brand) })).sort((a, b) => a.brand.localeCompare(b.brand, "fr")),
+      newCreators: plan.newCreators,
+      creatorsWithoutProducts: plan.creatorsWithoutProducts,
+      salesToImport,
+      current: plan.current,
+    },
+  };
+  if (fd.get("mode") !== "apply" || plan.errors.length) return preview;
+  if (plan.products.length === 0) return { ...preview, error: "Le fichier ne contient aucun produit." };
+  if (fd.get("ack") !== "1") return { ...preview, error: "Cochez la case d'avertissement pour confirmer." };
+  if (!isResetConfirmed(fd.get("confirm"))) return { ...preview, error: `Pour confirmer, saisissez ${RESET_CONFIRM_WORD}.` };
+
+  const startedAt = new Date();
+  try {
+    const result = await withSumUpLock(async () => {
+      // Téléchargement complet AVANT toute suppression : une erreur SumUp n'efface rien
+      const sales = await fetchSumUpSales(since);
+      return applyReset(admin.id, plan, sales, startedAt);
+    });
+    if (!result) return { ...preview, error: "Une synchronisation SumUp est en cours : réessayez dans une minute." };
+    revalidatePath("/", "layout");
+    return { mode: "applied", result: { message: result.message } };
+  } catch (e) {
+    return { ...preview, error: `Réinitialisation interrompue : ${e instanceof Error ? e.message : String(e)}` };
+  }
+}
+
+/** Crée l'accès (email + mot de passe) d'un créateur qui n'en a pas (marque ajoutée depuis SumUp). */
+export async function createCreatorAccessAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  await requireAdmin();
+  const parsed = z
+    .object({
+      creatorId: z.string().min(1),
+      email: z.string().trim().toLowerCase().email("Email invalide"),
+      password: z.string().min(PASSWORD_MIN, `Mot de passe : ${PASSWORD_MIN} caractères minimum`).max(200),
+    })
+    .safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return fail(parsed.error);
+  const d = parsed.data;
+  const creator = await prisma.creator.findUnique({ where: { id: d.creatorId }, include: { user: true } });
+  if (!creator) return { error: "Créateur introuvable." };
+  if (creator.user) return { error: "Ce créateur a déjà un accès." };
+  if (await prisma.user.findUnique({ where: { email: d.email } })) return { error: "Cet email est déjà utilisé." };
+  await prisma.user.create({ data: { email: d.email, passwordHash: await hashPassword(d.password), role: "CREATOR", creatorId: creator.id } });
+  await prisma.creator.update({ where: { id: creator.id }, data: { contactEmail: d.email } });
+  revalidatePath(`/admin/creators/${creator.id}`);
+  revalidatePath("/admin/creators");
+  return { ok: true, message: `Accès créé pour ${creator.name}. Transmettez-lui ses identifiants.` };
 }
 
 // ---------- Ventes ----------

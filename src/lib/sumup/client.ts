@@ -61,17 +61,25 @@ export class SumUpClient {
 
   /** Toutes les transactions modifiées depuis `since` (pagination suivie). */
   async listChangedSince(since: Date): Promise<SumUpHistoryItem[]> {
+    return (await this.listHistory(since, 50)).items;
+  }
+
+  /**
+   * Historique paginé (100 transactions par page) ; `truncated` = la limite de pages
+   * a été atteinte avant la fin, une partie de l'historique manque.
+   */
+  async listHistory(since: Date, maxPages: number): Promise<{ items: SumUpHistoryItem[]; truncated: boolean }> {
     const base = `/v2.1/merchants/${encodeURIComponent(this.merchantCode)}/transactions/history`;
     let query = `?limit=100&order=ascending&changes_since=${encodeURIComponent(since.toISOString())}`;
     const all: SumUpHistoryItem[] = [];
-    for (let page = 0; page < 50; page++) {
+    for (let page = 0; page < maxPages; page++) {
       const data = await this.get<HistoryResponse>(base + query);
       all.push(...(data.items ?? []));
       const next = data.links?.find((l) => l.rel === "next")?.href;
-      if (!next || (data.items ?? []).length === 0) break;
+      if (!next || (data.items ?? []).length === 0) return { items: all, truncated: false };
       query = next.startsWith("?") ? next : `?${next}`;
     }
-    return all;
+    return { items: all, truncated: true };
   }
 
   getTransaction(id: string) {

@@ -108,7 +108,7 @@ export default async function CreatorsPage() {
                       {c.name}
                     </Link>
                     <div className="text-sm text-muted">
-                      {c.ownerName ?? <span className="italic">nom du créateur à renseigner</span>} · {c.user?.email ?? "—"}
+                      {c.ownerName ?? <span className="italic">nom du créateur à renseigner</span>} · {c.user?.email ?? <span className="font-medium text-amber-700">sans accès</span>}
                     </div>
                   </td>
                   <td className="px-5 py-4 text-right">{Math.round(c.commissionRate * 1000) / 10} %</td>

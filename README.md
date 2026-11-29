@@ -63,6 +63,16 @@ npm run e2e                   # parcours navigateur (démarre `next dev` si beso
 
 Les tests e2e ajoutent des produits « Produit e2e … » : relancez `npm run seed` pour repartir d'une base propre.
 
+Le test de **réinitialisation depuis SumUp** (`tests/e2e/reinitialisation.spec.ts`) efface produits, ventes et
+reversements : il est ignoré par défaut. Pour le lancer, sur une **copie jetable** de la base et en mode simulation :
+
+```powershell
+copy data\boutique.db data\reset-test.db
+$env:DATABASE_URL="file:../data/reset-test.db"; $env:SUMUP_MODE="mock"; $env:SUMUP_API_KEY=""
+npm run build; npx next start -p 3101 -H 127.0.0.1     # dans une fenêtre
+$env:E2E_PORT="3101"; $env:E2E_RESET="1"; npx playwright test tests/e2e/reinitialisation.spec.ts   # dans une autre
+```
+
 ### Tester avec le vrai SumUp
 
 1. Dans le tableau de bord SumUp : *Développeurs › Clés API* → créez une **clé secrète** (`sk_…`). Notez votre **code marchand** (*Profil*).
@@ -70,7 +80,7 @@ Les tests e2e ajoutent des produits « Produit e2e … » : relancez `npm run se
 3. `npm run dev`, puis *Admin › Paramètres & SumUp* › **Tester la connexion** puis **Synchroniser maintenant** (ou `npm run sumup:sync`). Ensuite la synchro tourne toute seule (`SUMUP_SYNC_INTERVAL_SECONDS`).
 4. Nommez les articles de la caisse SumUp au format `Marque - Nom` (le nom attendu est affiché lors de la validation d'un produit ; l'ancien format `NNN - Nom - Marque` reste reconnu). Le plus simple : *Admin › Produits › Exporter (CSV SumUp)* produit un fichier importable directement dans la caisse SumUp.
 
-> La première synchro importe les `SUMUP_INITIAL_DAYS` derniers jours. Une base de démo contient des ventes fictives : pour un test réel, partez d'une base vide (`npx prisma migrate reset --skip-seed`) et créez les créateurs / produits correspondant à votre caisse.
+> La première synchro importe les `SUMUP_INITIAL_DAYS` derniers jours. Une base de démo contient des ventes fictives : pour un test réel, partez d'une base vide (`npx prisma migrate reset --skip-seed`) et créez les créateurs / produits correspondant à votre caisse, ou utilisez *Admin › Paramètres & SumUp › Réinitialiser depuis SumUp* (export CSV des articles de la caisse + ventes réimportées depuis l'API).
 
 ## Scripts
 

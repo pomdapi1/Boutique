@@ -8,3 +8,21 @@ export type ImportState = {
   errors?: { line: number; message: string }[];
   result?: { message: string };
 } | null;
+
+/** État de la réinitialisation depuis SumUp (aperçu puis résultat). */
+export type ResetState = {
+  mode?: "preview" | "applied";
+  error?: string;
+  errors?: { line: number; message: string }[];
+  summary?: {
+    since: string;
+    products: number;
+    byBrand: { brand: string; count: number; isNew: boolean }[];
+    newCreators: string[];
+    creatorsWithoutProducts: string[];
+    /** null = SumUp en mode simulation (aucune vente importée). */
+    salesToImport: number | null;
+    current: { products: number; sales: number; payouts: number; requests: number };
+  };
+  result?: { message: string };
+} | null;

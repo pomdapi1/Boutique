@@ -7,7 +7,7 @@ import { monthKey, monthLabel, shiftMonth } from "@/lib/dates";
 import { PageHeader, StatusBadge, Pill } from "@/components/ui";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { DocumentsList } from "@/components/documents-list";
-import { resetPasswordAction, updateCreatorAction } from "@/app/actions/admin";
+import { createCreatorAccessAction, resetPasswordAction, updateCreatorAction } from "@/app/actions/admin";
 import { PASSWORD_MIN } from "@/lib/constants";
 import { DeleteCreatorButton } from "@/components/delete-creator";
 import { PHOTO_TYPE } from "@/lib/constants";
@@ -94,14 +94,39 @@ export default async function CreatorDetail({ params }: { params: Promise<{ id: 
             <SubmitButton>Enregistrer</SubmitButton>
           </ActionForm>
         </div>
-        <div className="card self-start p-6">
-          <h2 className="mb-4 text-lg font-semibold">Réinitialiser le mot de passe</h2>
-          <ActionForm action={resetPasswordAction} resetOnSuccess className="space-y-4">
-            <input type="hidden" name="creatorId" value={creator.id} />
-            <input name="password" type="text" minLength={PASSWORD_MIN} required placeholder="Nouveau mot de passe" aria-label="Nouveau mot de passe" className="input" />
-            <SubmitButton className="btn-dark">Mettre à jour</SubmitButton>
-          </ActionForm>
-        </div>
+        {creator.user ? (
+          <div className="card self-start p-6">
+            <h2 className="mb-1 text-lg font-semibold">Réinitialiser le mot de passe</h2>
+            <p className="mb-4 text-sm text-muted">Compte de connexion : {creator.user.email}</p>
+            <ActionForm action={resetPasswordAction} resetOnSuccess className="space-y-4">
+              <input type="hidden" name="creatorId" value={creator.id} />
+              <input name="password" type="text" minLength={PASSWORD_MIN} required placeholder="Nouveau mot de passe" aria-label="Nouveau mot de passe" className="input" />
+              <SubmitButton className="btn-dark">Mettre à jour</SubmitButton>
+            </ActionForm>
+          </div>
+        ) : (
+          // Créateur ajouté depuis SumUp (réinitialisation) : pas encore de compte de connexion
+          <div className="card self-start border-amber-200 p-6">
+            <h2 className="mb-1 text-lg font-semibold">Créer l&apos;accès du créateur</h2>
+            <p className="mb-4 text-sm text-muted">Ce créateur n&apos;a pas encore de compte de connexion.</p>
+            <ActionForm action={createCreatorAccessAction} className="space-y-4">
+              <input type="hidden" name="creatorId" value={creator.id} />
+              <div>
+                <label className="label" htmlFor="access-email">
+                  Email de connexion
+                </label>
+                <input id="access-email" name="email" type="email" required defaultValue={creator.contactEmail ?? ""} className="input" />
+              </div>
+              <div>
+                <label className="label" htmlFor="access-password">
+                  Mot de passe provisoire
+                </label>
+                <input id="access-password" name="password" type="text" minLength={PASSWORD_MIN} required autoComplete="off" className="input" />
+              </div>
+              <SubmitButton className="btn-dark">Créer l&apos;accès</SubmitButton>
+            </ActionForm>
+          </div>
+        )}
       </div>
 
       <h2 className="mb-4 text-xl font-semibold">Documents</h2>
