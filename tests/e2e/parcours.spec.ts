@@ -91,11 +91,12 @@ test("créateur : feed, stock et nouveau produit ; admin : validation", async ({
   await item.getByRole("button", { name: "Valider" }).click();
   await expect(page.getByRole("listitem").filter({ hasText: name })).toHaveCount(0);
 
-  // Tous les produits : colonnes Référence, Marque, Nom du créateur
+  // Tous les produits : colonnes Référence et Marque (plus de colonne « Nom du créateur »)
   await page.goto(`/admin/products?tab=all&q=${encodeURIComponent(reference)}`);
-  for (const col of ["Référence", "Marque", "Nom du créateur"]) {
+  for (const col of ["Référence", "Marque"]) {
     await expect(page.getByRole("columnheader", { name: col, exact: true })).toBeVisible();
   }
+  await expect(page.getByRole("columnheader", { name: "Nom du créateur" })).toHaveCount(0);
   const adminRow = page.getByRole("row", { name: new RegExp(name) });
   await expect(adminRow).toContainText(reference.toUpperCase());
   await expect(adminRow).toContainText("Le jardin du crochet");
@@ -363,7 +364,7 @@ test("admin : export puis import CSV SumUp de tout le catalogue, avec avertissem
   await expect(adminRow).toContainText("Actif");
   // Colonne TVA : « Tax rate (%) » vide dans le fichier → non applicable
   await expect(page.getByRole("columnheader", { name: "TVA", exact: true })).toBeVisible();
-  await expect(adminRow.getByRole("cell").nth(5)).toHaveText("n/a");
+  await expect(adminRow.getByRole("cell").nth(4)).toHaveText("n/a");
 
   // Marque inconnue : refusée
   const bad = toCsv([
@@ -405,7 +406,7 @@ test("admin : tri des colonnes de tous les produits", async ({ page }) => {
   await loginOk(page, "admin@boutique.test", "admin123");
   await page.goto("/admin/products?tab=all");
   const prices = async () =>
-    (await page.locator("tbody tr td:nth-child(5)").allTextContents()).map((t) => Number(t.replace(/[^\d,]/g, "").replace(",", ".")));
+    (await page.locator("tbody tr td:nth-child(4)").allTextContents()).map((t) => Number(t.replace(/[^\d,]/g, "").replace(",", ".")));
 
   await page.getByRole("columnheader", { name: "Prix", exact: true }).getByRole("link").click();
   await page.waitForURL(/sort=price&dir=asc/);

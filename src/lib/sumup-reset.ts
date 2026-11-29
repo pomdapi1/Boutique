@@ -131,7 +131,8 @@ export async function planReset(rows: SheetRow[], parseErrors: SheetError[]): Pr
       reference: r.reference || null,
       priceCents: r.priceCents,
       vatRate: r.vatRate,
-      stock: Math.max(0, r.quantity ?? 0),
+      // Stock de la caisse tel quel (négatif si vendu au-delà du stock) ; vide / non suivi → 0
+      stock: r.quantity ?? 0,
       itemName: r.itemName,
       itemId: r.itemId,
       variantId: r.variantId,

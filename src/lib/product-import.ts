@@ -78,7 +78,7 @@ export async function uploadedCsv(fd: FormData): Promise<{ text: string } | { er
   return { text: decodeText(buf) };
 }
 
-export function readCsv(text: string, opts: { admin?: boolean; skuOptional?: boolean } = {}) {
+export function readCsv(text: string, opts: { admin?: boolean; reset?: boolean } = {}) {
   return readProductRows(parseCsv(text), opts);
 }
 

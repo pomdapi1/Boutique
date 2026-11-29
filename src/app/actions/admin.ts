@@ -335,8 +335,8 @@ export async function importAllProductsAction(_p: ImportState, fd: FormData): Pr
  */
 async function buildResetPlan(csvText: string | null, sales: SalesFetch | null) {
   if (csvText !== null) {
-    const { rows, errors } = readCsv(csvText, { admin: true, skuOptional: true });
-    return { plan: await planReset(rows, errors), skipped: [] as string[] };
+    const { rows, errors, warnings } = readCsv(csvText, { admin: true, reset: true });
+    return { plan: await planReset(rows, errors), skipped: warnings.map((w) => `Ligne ${w.line} : ${w.message}`) };
   }
   const creators = await prisma.creator.findMany({ select: { name: true } });
   const derived = productsFromSales(sales?.transactions ?? [], creators.map((c) => c.name));

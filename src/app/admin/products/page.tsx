@@ -16,6 +16,7 @@ import {
 } from "@/app/actions/admin";
 import { ProductCsvActions } from "@/components/product-import";
 import { SortHeader } from "@/components/sort-header";
+import { readSort, sortRows } from "@/lib/sort";
 
 type SP = Promise<Record<string, string | undefined>>;
 
@@ -153,7 +154,7 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
   );
 }
 
-const ADMIN_SORTS = ["reference", "name", "brand", "owner", "price", "vat", "stock", "status"] as const;
+const ADMIN_SORTS = ["reference", "name", "brand", "price", "vat", "stock", "status"] as const;
 
 async function AllProducts({ sp, creators }: { sp: Record<string, string | undefined>; creators: { id: string; name: string }[] }) {
   const q = sp.q ?? "";
@@ -174,15 +175,14 @@ async function AllProducts({ sp, creators }: { sp: Record<string, string | undef
   }
 
   // Tri par colonne (comme le catalogue créateur) ; à égalité : marque puis nom
-  const sort = (ADMIN_SORTS as readonly string[]).includes(sp.sort ?? "") ? sp.sort! : "brand";
-  const dir = sp.dir === "desc" ? "desc" : "asc";
-  const key = (p: (typeof products)[number]): string | number =>
-    sort === "reference"
-      ? (p.reference ?? "")
-      : sort === "name"
-        ? p.name
-        : sort === "owner"
-          ? (p.creator.ownerName ?? "")
+  const { sort, dir } = readSort(sp, ADMIN_SORTS, "brand");
+  products = sortRows(
+    products,
+    (p) =>
+      sort === "reference"
+        ? (p.reference ?? "")
+        : sort === "name"
+          ? p.name
           : sort === "price"
             ? p.priceCents
             : sort === "vat"
@@ -191,16 +191,12 @@ async function AllProducts({ sp, creators }: { sp: Record<string, string | undef
                 ? p.stock
                 : sort === "status"
                   ? p.status
-                  : p.creator.name;
-  const tiebreak = (a: (typeof products)[number], b: (typeof products)[number]) =>
-    a.creator.name.localeCompare(b.creator.name, "fr") || a.name.localeCompare(b.name, "fr");
-  products = [...products].sort((a, b) => {
-    const ka = key(a), kb = key(b);
-    const c = typeof ka === "number" ? ka - (kb as number) : String(ka).localeCompare(String(kb), "fr");
-    return (dir === "asc" ? c : -c) || tiebreak(a, b);
-  });
+                  : p.creator.name,
+    dir,
+    (a, b) => a.creator.name.localeCompare(b.creator.name, "fr") || a.name.localeCompare(b.name, "fr"),
+  );
   const base: Record<string, string> = { tab: "all", ...(q ? { q } : {}), ...(creatorId ? { creator: creatorId } : {}), ...(sp.stock ? { stock: sp.stock } : {}) };
-  const h = { sort, dir: dir as "asc" | "desc", baseParams: base };
+  const h = { sort, dir, baseParams: base };
 
   return (
     <>
@@ -229,7 +225,6 @@ async function AllProducts({ sp, creators }: { sp: Record<string, string | undef
               <SortHeader label="Référence" field="reference" {...h} />
               <SortHeader label="Produit" field="name" {...h} />
               <SortHeader label="Marque" field="brand" {...h} />
-              <SortHeader label="Nom du créateur" field="owner" {...h} wrap />
               <SortHeader label="Prix" field="price" {...h} className="text-right" />
               <SortHeader label="TVA" field="vat" {...h} className="text-right" />
               <SortHeader label="Stock" field="stock" {...h} className="text-right" />
@@ -249,7 +244,6 @@ async function AllProducts({ sp, creators }: { sp: Record<string, string | undef
                   {p.code} - {p.name}
                 </td>
                 <td className="px-2.5 py-3">{p.creator.name}</td>
-                <td className="px-2.5 py-3">{p.creator.ownerName ?? <span className="text-muted">—</span>}</td>
                 <td className="px-2.5 py-3 text-right whitespace-nowrap">{euros(p.priceCents)}</td>
                 <td className="px-2.5 py-3 text-right whitespace-nowrap">
                   {p.vatRate === null ? <span className="text-muted" title="Non applicable">n/a</span> : `${p.vatRate} %`}

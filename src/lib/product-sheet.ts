@@ -138,10 +138,15 @@ export function productNameFromItemName(itemName: string, brand: string): string
 /** rows[0] = en-tête. Retourne les lignes valides et les erreurs (numéro de ligne du fichier). */
 export function readProductRows(
   rows: string[][],
-  /** skuOptional : SKU vide accepté (reference = "") — réinitialisation depuis un export brut de la caisse. */
-  opts: { admin?: boolean; skuOptional?: boolean } = {},
-): { rows: SheetRow[]; errors: SheetError[] } {
+  /**
+   * reset : export brut de la caisse (réinitialisation), lu avec tolérance pour refléter SumUp :
+   * SKU vide accepté (reference = ""), stock négatif accepté (article vendu au-delà du stock),
+   * SKU en double dans une marque → avertissement et référence laissée vide sur la ligne en double.
+   */
+  opts: { admin?: boolean; reset?: boolean } = {},
+): { rows: SheetRow[]; errors: SheetError[]; warnings: SheetError[] } {
   const errors: SheetError[] = [];
+  const warnings: SheetError[] = [];
   const header = rows[0] ?? [];
   const col: Partial<Record<ColKey, number>> = {};
   const byNorm = new Map(Object.entries(COLS).map(([k, h]) => [norm(h), k as ColKey]));
@@ -149,18 +154,19 @@ export function readProductRows(
     const key = byNorm.get(norm(h)) ?? ALIASES[norm(h)];
     if (key && col[key] === undefined) col[key] = i;
   });
-  const required = opts.skuOptional ? (["itemName", "price"] as const) : (["itemName", "price", "sku"] as const);
+  const required = opts.reset ? (["itemName", "price"] as const) : (["itemName", "price", "sku"] as const);
   const missing = required.filter((k) => col[k] === undefined);
   if (missing.length)
     return {
       rows: [],
+      warnings,
       errors: [{ line: 1, message: `Colonnes manquantes : ${missing.map((k) => COLS[k]).join(", ")}. Partez du fichier exporté (format CSV SumUp).` }],
     };
 
   const maxRows = opts.admin ? MAX_ADMIN_IMPORT_ROWS : MAX_IMPORT_ROWS;
   const dataRows = rows.slice(1);
   if (dataRows.filter((r) => r.some((c) => c.trim() !== "")).length > maxRows)
-    return { rows: [], errors: [{ line: 1, message: `${maxRows} produits maximum par import.` }] };
+    return { rows: [], warnings, errors: [{ line: 1, message: `${maxRows} produits maximum par import.` }] };
 
   const out: SheetRow[] = [];
   dataRows.forEach((r, idx) => {
@@ -176,7 +182,7 @@ export function readProductRows(
 
     if (get("variations")) lineErrors.push("Les variantes SumUp ne sont pas gérées : une ligne par produit.");
 
-    const ref = opts.skuOptional && !get("sku") ? { value: "" } : normalizeReference(get("sku"));
+    const ref = opts.reset && !get("sku") ? { value: "" } : normalizeReference(get("sku"));
     if ("error" in ref) lineErrors.push(`SKU : ${ref.error.replace(/^La référence produit est obligatoire\.$/, "obligatoire (référence du produit).")}`);
 
     const priceCents = parseEurosToCents(get("price"));
@@ -187,7 +193,9 @@ export function readProductRows(
     const qRaw = get("quantity");
     if (tracked && qRaw !== "") {
       const q = Number(qRaw.replace(",", "."));
-      if (!Number.isInteger(q) || q < 0 || q > 10000) lineErrors.push("Quantity invalide (nombre entier entre 0 et 10 000).");
+      const min = opts.reset ? -10000 : 0;
+      if (!Number.isInteger(q) || q < min || q > 10000)
+        lineErrors.push(opts.reset ? "Quantity invalide (nombre entier)." : "Quantity invalide (nombre entier entre 0 et 10 000).");
       else quantity = q;
     }
 
@@ -220,7 +228,11 @@ export function readProductRows(
     for (const key of keys) {
       if (!key) continue;
       const first = seen.get(key);
-      if (first)
+      if (first && opts.reset && key.startsWith("sku:")) {
+        // Réinitialisation : la caisse accepte des SKU en double, le site non (référence unique par créateur)
+        warnings.push({ line: r.line, message: `SKU ${r.reference} déjà utilisé ligne ${first} : « ${r.itemName} » est recréé sans référence.` });
+        r.reference = "";
+      } else if (first)
         errors.push({
           line: r.line,
           message: key.startsWith("sku:") ? `SKU ${r.reference} en double (déjà ligne ${first}).` : `Item id en double (déjà ligne ${first}).`,
@@ -228,7 +240,7 @@ export function readProductRows(
       else seen.set(key, r.line);
     }
   }
-  return { rows: out, errors: errors.sort((a, b) => a.line - b.line) };
+  return { rows: out, errors: errors.sort((a, b) => a.line - b.line), warnings };
 }
 
 /** Ligne CSV SumUp d'un produit (valeurs par défaut pour les colonnes non gérées). */

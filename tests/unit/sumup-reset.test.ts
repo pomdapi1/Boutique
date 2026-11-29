@@ -13,22 +13,33 @@ describe("réinitialisation depuis SumUp", () => {
     ];
     const strict = readProductRows(rows, { admin: true });
     expect(strict.errors).toHaveLength(1);
-    const loose = readProductRows(rows, { admin: true, skuOptional: true });
+    const loose = readProductRows(rows, { admin: true, reset: true });
     expect(loose.errors).toEqual([]);
     expect(loose.rows.map((r) => r.reference)).toEqual(["", "KOL-1"]);
     expect(loose.rows[0]!.quantity).toBe(4);
   });
 
-  it("détecte toujours les SKU en double d'une même marque", () => {
+  it("SKU en double dans une marque : bloquant à l'import, simple avertissement à la réinitialisation", () => {
     const rows = [
       [...SUMUP_HEADERS],
       line({ "Item name": "A - Un", Price: "1", Category: "A", SKU: "X-1" }),
       line({ "Item name": "A - Deux", Price: "1", Category: "A", SKU: "X-1" }),
       line({ "Item name": "B - Trois", Price: "1", Category: "B", SKU: "X-1" }),
     ];
-    const { errors } = readProductRows(rows, { admin: true, skuOptional: true });
-    expect(errors).toHaveLength(1);
-    expect(errors[0]!.line).toBe(3);
+    const strict = readProductRows(rows, { admin: true });
+    expect(strict.errors.map((e) => e.line)).toEqual([3]);
+    const reset = readProductRows(rows, { admin: true, reset: true });
+    expect(reset.errors).toEqual([]);
+    expect(reset.warnings.map((w) => w.line)).toEqual([3]);
+    expect(reset.rows.map((r) => r.reference)).toEqual(["X-1", "", "X-1"]); // le doublon est recréé sans référence
+  });
+
+  it("stock négatif de la caisse (vendu au-delà du stock) accepté à la réinitialisation", () => {
+    const rows = [[...SUMUP_HEADERS], line({ "Item name": "A - Un", Price: "5", Category: "A", SKU: "A1", "Track inventory? (Yes/No)": "Yes", Quantity: "-1" })];
+    expect(readProductRows(rows, { admin: true }).errors).toHaveLength(1);
+    const reset = readProductRows(rows, { admin: true, reset: true });
+    expect(reset.errors).toEqual([]);
+    expect(reset.rows[0]!.quantity).toBe(-1);
   });
 
   it("reconstruit les produits à partir des ventes de l'API (sans export CSV)", () => {

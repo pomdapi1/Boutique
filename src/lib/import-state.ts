@@ -17,7 +17,7 @@ export type ResetState = {
   summary?: {
     /** api : produits reconstruits depuis les ventes (stock 0) ; csv : export des articles de la caisse. */
     source: "api" | "csv";
-    /** Articles vendus non recréés (sans marque, prix nul…) : leurs ventes seront à attribuer. */
+    /** api : articles vendus non recréés (ventes à attribuer) ; csv : avertissements non bloquants (SKU en double…). */
     skipped: string[];
     since: string;
     products: number;

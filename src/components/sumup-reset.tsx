@@ -219,7 +219,7 @@ function ResetForm({
             <ul className="mt-1 space-y-0.5 text-sm">
               <li>{s.salesToImport === null ? "aucune vente (mode simulation)" : `${s.salesToImport} vente(s) depuis le ${s.since} (API)`}</li>
               <li>
-                {s.products} produit(s) actifs {s.source === "api" ? "(articles vendus, stock 0)" : "(export CSV, avec stocks)"}
+                {s.products} produit(s) actifs {s.source === "api" ? "(articles vendus, sans référence ni stock)" : "(export CSV : références SKU et stocks)"}
               </li>
               <li>{s.newCreators.length} nouveau(x) créateur(s), sans accès</li>
             </ul>
@@ -249,7 +249,9 @@ function ResetForm({
             {s.skipped.length > 0 && (
               <details className="mt-2 text-sm">
                 <summary className="cursor-pointer text-amber-800">
-                  {s.skipped.length} article(s) vendu(s) non recréé(s) : leurs ventes seront « à attribuer » (page Ventes)
+                  {s.source === "api"
+                    ? `${s.skipped.length} article(s) vendu(s) non recréé(s) : leurs ventes seront « à attribuer » (page Ventes)`
+                    : `${s.skipped.length} avertissement(s) dans le fichier (non bloquants)`}
                 </summary>
                 <ul className="mt-1 max-h-32 space-y-0.5 overflow-y-auto text-muted">
                   {s.skipped.map((m, i) => (
