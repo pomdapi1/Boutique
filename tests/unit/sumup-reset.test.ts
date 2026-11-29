@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isResetConfirmed, parseSinceDate } from "@/lib/sumup-reset";
+import { isResetConfirmed, parisToday, parseSinceDate } from "@/lib/sumup-reset";
 import { readProductRows, SUMUP_HEADERS } from "@/lib/product-sheet";
 
 const line = (v: Partial<Record<(typeof SUMUP_HEADERS)[number], string>>) => SUMUP_HEADERS.map((h) => v[h] ?? "");
@@ -31,8 +31,13 @@ describe("réinitialisation depuis SumUp", () => {
     expect(errors[0]!.line).toBe(3);
   });
 
-  it("valide la date de départ des ventes", () => {
+  it("valide la date de départ des ventes (aujourd'hui inclus, heure de Paris)", () => {
     expect(parseSinceDate("2026-01-01")?.toISOString()).toBe("2025-12-31T23:00:00.000Z");
+    // 29/11 à 23h30 UTC = 30/11 à 0h30 à Paris : le 30 est « aujourd'hui », le 1er décembre est futur
+    const now = new Date("2026-11-29T23:30:00Z");
+    expect(parisToday(now)).toBe("2026-11-30");
+    expect(parseSinceDate("2026-11-30", now)).not.toBeNull();
+    expect(parseSinceDate("2026-12-01", now)).toBeNull();
     expect(parseSinceDate("01/01/2026")).toBeNull();
     expect(parseSinceDate("2999-01-01")).toBeNull();
     expect(parseSinceDate("")).toBeNull();

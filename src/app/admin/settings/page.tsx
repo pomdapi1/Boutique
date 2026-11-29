@@ -10,6 +10,7 @@ import { PageHeader, Pill } from "@/components/ui";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { resetFromSumUpAction, syncNowAction, testSumUpAction, updateSettingsAction } from "@/app/actions/admin";
 import { SumUpResetButton } from "@/components/sumup-reset";
+import { parisToday } from "@/lib/sumup-reset";
 
 export default async function SettingsPage() {
   const cfg = sumupConfig();
@@ -131,7 +132,7 @@ export default async function SettingsPage() {
             Les créateurs et leurs comptes sont conservés.
           </p>
         </div>
-        <SumUpResetButton action={resetFromSumUpAction} live={cfg.mode === "live"} defaultSince={`${new Date().getFullYear()}-01-01`} />
+        <SumUpResetButton action={resetFromSumUpAction} live={cfg.mode === "live"} today={parisToday()} />
       </section>
     </div>
   );

@@ -11,11 +11,12 @@ const CONFIRM_WORD = "RÉINITIALISER";
 const sameWord = (s: string) =>
   s.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toUpperCase() === "REINITIALISER";
 
-function ResetForm({ action, live, defaultSince, close }: { action: ResetAction; live: boolean; defaultSince: string; close: () => void }) {
+function ResetForm({ action, live, today, close }: { action: ResetAction; live: boolean; today: string; close: () => void }) {
   const [state, dispatch, pending] = useActionState(action, null);
   // Fichier gardé en mémoire entre l'aperçu et la confirmation (voir ProductCsvActions)
   const [file, setFile] = useState<File | null>(null);
-  const [since, setSince] = useState(defaultSince);
+  // Par défaut : ventes du jour uniquement (choisir une date antérieure pour reprendre plus d'historique)
+  const [since, setSince] = useState(today);
   const [ack, setAck] = useState(false);
   const [confirm, setConfirm] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -94,7 +95,7 @@ function ResetForm({ action, live, defaultSince, close }: { action: ResetAction;
             id="reset-since"
             type="date"
             value={since}
-            max={new Date().toISOString().slice(0, 10)}
+            max={today}
             onChange={(e) => {
               setSince(e.target.value);
               if (file && e.target.value) submit("preview", file, e.target.value);
@@ -233,7 +234,7 @@ function ResetForm({ action, live, defaultSince, close }: { action: ResetAction;
   );
 }
 
-export function SumUpResetButton(props: { action: ResetAction; live: boolean; defaultSince: string }) {
+export function SumUpResetButton(props: { action: ResetAction; live: boolean; today: string }) {
   return (
     <Modal
       title="Réinitialiser la base depuis SumUp"

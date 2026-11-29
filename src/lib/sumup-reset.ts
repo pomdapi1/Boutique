@@ -52,13 +52,17 @@ export type ResetPlan = {
   current: { products: number; sales: number; payouts: number; requests: number };
 };
 
-/** Date de départ des ventes : « AAAA-MM-JJ », minuit heure de Paris (approximé en UTC+1). */
-export function parseSinceDate(value: unknown): Date | null {
+/** Date du jour à Paris, « AAAA-MM-JJ » (date de départ proposée par défaut). */
+export function parisToday(now = new Date()): string {
+  return now.toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+}
+
+/** Date de départ des ventes : « AAAA-MM-JJ » jusqu'à aujourd'hui inclus, minuit heure de Paris (approximé en UTC+1). */
+export function parseSinceDate(value: unknown, now = new Date()): Date | null {
   const s = String(value ?? "");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || s > parisToday(now) || s < "2012-01-01") return null;
   const d = new Date(`${s}T00:00:00+01:00`);
-  if (Number.isNaN(d.getTime()) || d > new Date() || d < new Date("2012-01-01")) return null;
-  return d;
+  return Number.isNaN(d.getTime()) ? null : d;
 }
 
 export async function planReset(rows: SheetRow[], parseErrors: SheetError[]): Promise<ResetPlan> {
