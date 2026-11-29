@@ -18,12 +18,12 @@ export function SaleFeed({
   sales,
   highlightCreatorId,
   extra,
-  showCodes = true,
+  showCodes = false,
 }: {
   sales: FeedSale[];
   highlightCreatorId?: string;
   extra?: (sale: FeedSale) => React.ReactNode;
-  /** Préfixe "012 - " devant les produits (admin uniquement). */
+  /** Préfixe "012 - " (code interne) devant les produits ; masqué partout par défaut. */
   showCodes?: boolean;
 }) {
   const groups = groupByDay(sales, (s) => s.occurredAt);

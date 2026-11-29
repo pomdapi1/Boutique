@@ -52,7 +52,7 @@ async function Unassigned() {
     prisma.product.findMany({
       where: { status: { in: ["ACTIVE", "PENDING", "ARCHIVED"] } },
       include: { creator: { select: { name: true } } },
-      orderBy: [{ creator: { name: "asc" } }, { code: "asc" }],
+      orderBy: [{ creator: { name: "asc" } }, { name: "asc" }],
     }),
   ]);
   if (items.length === 0) return <EmptyState>Toutes les lignes de vente sont attribuées à un créateur.</EmptyState>;
@@ -82,7 +82,8 @@ async function Unassigned() {
                 </option>
                 {products.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.creator.name} — {p.code} - {p.name}
+                    {p.creator.name} — {p.name}
+                    {p.reference ? ` (${p.reference})` : ""}
                   </option>
                 ))}
               </select>

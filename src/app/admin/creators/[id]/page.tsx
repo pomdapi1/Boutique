@@ -193,7 +193,7 @@ export default async function CreatorDetail({ params }: { params: Promise<{ id: 
             {creator.products.map((p) => (
               <tr key={p.id}>
                 <td className="px-5 py-3">
-                  {p.code} - {p.name}
+                  {p.name}
                 </td>
                 <td className="px-5 py-3 text-right">{euros(p.priceCents)}</td>
                 <td className={`px-5 py-3 text-right ${p.stock <= 0 ? "text-danger-600" : ""}`}>{p.stock}</td>
