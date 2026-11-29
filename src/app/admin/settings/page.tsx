@@ -10,7 +10,7 @@ import { PageHeader, Pill } from "@/components/ui";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { resetFromSumUpAction, syncNowAction, testSumUpAction, updateSettingsAction } from "@/app/actions/admin";
 import { SumUpResetButton } from "@/components/sumup-reset";
-import { parisToday } from "@/lib/sumup-reset";
+import { DEFAULT_RESET_SINCE, parisToday } from "@/lib/sumup-reset";
 
 export default async function SettingsPage() {
   const cfg = sumupConfig();
@@ -132,7 +132,7 @@ export default async function SettingsPage() {
             reversements. Les créateurs et leurs comptes sont conservés.
           </p>
         </div>
-        <SumUpResetButton action={resetFromSumUpAction} live={cfg.mode === "live"} today={parisToday()} />
+        <SumUpResetButton action={resetFromSumUpAction} live={cfg.mode === "live"} today={parisToday()} defaultSince={DEFAULT_RESET_SINCE} />
       </section>
     </div>
   );

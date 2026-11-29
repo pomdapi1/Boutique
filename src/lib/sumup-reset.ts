@@ -52,7 +52,10 @@ export type ResetPlan = {
   current: { products: number; sales: number; payouts: number; requests: number };
 };
 
-/** Date du jour à Paris, « AAAA-MM-JJ » (date de départ proposée par défaut). */
+/** Date de départ des ventes proposée par défaut : période du 1er janvier 2026 à aujourd'hui. */
+export const DEFAULT_RESET_SINCE = "2026-01-01";
+
+/** Date du jour à Paris, « AAAA-MM-JJ » (date maximale de départ des ventes). */
 export function parisToday(now = new Date()): string {
   return now.toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
 }
