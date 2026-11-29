@@ -77,7 +77,7 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
                     <li key={p.id} className="card flex flex-col gap-4 p-5 lg:flex-row lg:items-center">
                       <div className="flex-1">
                         <div className="font-semibold">
-                          {p.code} - {p.name}{" "}
+                          {p.name}{" "}
                           <span className="font-normal text-muted">
                             — {p.creator.name}
                             {p.creator.ownerName ? ` (${p.creator.ownerName})` : ""}
@@ -123,7 +123,7 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
                   <li key={r.id} className="card flex flex-col gap-4 p-5 lg:flex-row lg:items-center">
                     <div className="flex-1">
                       <div className="font-semibold">
-                        {r.product.code} - {r.product.name} <span className="font-normal text-muted">— {r.creator.name}</span>
+                        {r.product.name} <span className="font-normal text-muted">— {r.creator.name}</span>
                       </div>
                       <ul className="mt-1 text-sm text-muted">
                         {describeChanges(r.changes, r.product).map((l) => (
@@ -241,7 +241,7 @@ async function AllProducts({ sp, creators }: { sp: Record<string, string | undef
                   {p.reference ?? <span className="font-sans text-muted italic">à renseigner</span>}
                 </td>
                 <td className="px-2.5 py-3">
-                  {p.code} - {p.name}
+                  {p.name}
                 </td>
                 <td className="px-2.5 py-3">{p.creator.name}</td>
                 <td className="px-2.5 py-3 text-right whitespace-nowrap">{euros(p.priceCents)}</td>

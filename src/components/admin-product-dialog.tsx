@@ -23,7 +23,7 @@ type P = {
 export function AdminProductDialog({ product, action }: { product: P; action: FormAction }) {
   return (
     <Modal
-      title={`Produit ${product.code}`}
+      title={`Modifier — ${product.name}`}
       triggerClassName="btn btn-outline btn-sm"
       triggerTitle="Modifier"
       trigger={

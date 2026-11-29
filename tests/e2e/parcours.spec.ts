@@ -100,6 +100,7 @@ test("créateur : feed, stock et nouveau produit ; admin : validation", async ({
   const adminRow = page.getByRole("row", { name: new RegExp(name) });
   await expect(adminRow).toContainText(reference.toUpperCase());
   await expect(adminRow).toContainText("Le jardin du crochet");
+  await expect(adminRow).not.toContainText(/\b\d{3} - /); // pas de code interne devant le nom
 
   // Retour créateur : produit actif + notification
   await logout(page);
