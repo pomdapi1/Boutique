@@ -4,15 +4,46 @@ import { monthKey, monthLabel, parseMonthKey, shiftMonth } from "@/lib/dates";
 import { euros } from "@/lib/money";
 import { EmptyState, PageHeader, Pill } from "@/components/ui";
 import { MonthNav } from "@/components/filters";
+import { SortHeader } from "@/components/sort-header";
+import { readSort, sortRows } from "@/lib/sort";
 import { closeMonthAction, reopenPayoutAction, togglePayoutPaidAction } from "@/app/actions/admin";
 
 type SP = Promise<Record<string, string | undefined>>;
 
+const PAYOUT_SORTS = ["creator", "gross", "fee", "commission", "net", "status"] as const;
+
 export default async function PayoutsPage({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
   const month = parseMonthKey(sp.m, new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1));
-  const rows = await computePayouts(month);
+  const all = await computePayouts(month);
   const ongoing = month >= monthKey(new Date());
+
+  // Tri par colonne (montants clôturés s'ils existent, sinon calculés) ; à égalité : ordre alphabétique
+  const { sort, dir } = readSort(sp, PAYOUT_SORTS, "creator");
+  const rows = sortRows(
+    all,
+    (r) => {
+      const v = r.payout ?? r.computed;
+      return sort === "gross"
+        ? v.grossCents
+        : sort === "fee"
+          ? v.feeCents
+          : sort === "commission"
+            ? v.commissionCents
+            : sort === "net"
+              ? v.netCents
+              : sort === "status"
+                ? !r.payout
+                  ? 0 // non clôturé / provisoire
+                  : r.payout.paidAt
+                    ? 2 // payé
+                    : 1 // à payer
+                : r.creator.name;
+    },
+    dir,
+    (a, b) => a.creator.name.localeCompare(b.creator.name, "fr"),
+  );
+  const h = { sort, dir, baseParams: { m: month } };
   const unclosed = rows.filter((r) => !r.payout).length;
 
   const tot = rows.reduce(
@@ -56,13 +87,15 @@ export default async function PayoutsPage({ searchParams }: { searchParams: SP }
           <table className="w-full min-w-[900px] text-left">
             <thead className="border-b border-line text-muted">
               <tr>
-                <th className="px-4 py-4 font-semibold">Créateur</th>
-                <th className="px-4 py-4 text-right font-semibold">CA brut</th>
-                <th className="px-4 py-4 text-right font-semibold">Frais SumUp</th>
-                <th className="px-4 py-4 text-right font-semibold">Commission</th>
-                <th className="px-4 py-4 text-right font-semibold">Net à reverser</th>
-                <th className="px-4 py-4 font-semibold">Statut</th>
-                <th />
+                <SortHeader label="Créateur" field="creator" {...h} className="px-4" />
+                <SortHeader label="CA brut" field="gross" {...h} className="px-4 text-right" />
+                <SortHeader label="Frais SumUp" field="fee" {...h} className="px-4 text-right" />
+                <SortHeader label="Commission" field="commission" {...h} className="px-4 text-right" />
+                <SortHeader label="Net à reverser" field="net" {...h} className="px-4 text-right" />
+                <SortHeader label="Statut" field="status" {...h} className="px-4" />
+                <th>
+                  <span className="sr-only">Actions</span>
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">

@@ -11,8 +11,13 @@ import { Modal } from "@/components/modal";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { createCreatorAction } from "@/app/actions/admin";
 import { DeleteCreatorButton } from "@/components/delete-creator";
+import { SortHeader, SortLink } from "@/components/sort-header";
+import { readSort, sortRows } from "@/lib/sort";
 
-export default async function CreatorsPage() {
+const CREATOR_SORTS = ["brand", "owner", "commission", "products", "gross", "documents", "status"] as const;
+
+export default async function CreatorsPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const sp = await searchParams;
   const m = monthKey(new Date());
   const [creators, payouts, defaultRate, productCounts] = await Promise.all([
     prisma.creator.findMany({
@@ -30,6 +35,30 @@ export default async function CreatorsPage() {
   const grossMap = new Map(payouts.map((p) => [p.creator.id, p.computed.grossCents]));
   const allProducts = new Map(productCounts.map((g) => [g.creatorId, g._count]));
   const required = DOCUMENT_TYPES;
+  const missingDocs = (c: (typeof creators)[number]) => required.filter((t) => !c.documents.some((d) => d.type === t.type));
+
+  // Tri par colonne ; à égalité : ordre alphabétique des marques
+  const { sort, dir } = readSort(sp, CREATOR_SORTS, "brand");
+  const sorted = sortRows(
+    creators,
+    (c) =>
+      sort === "owner"
+        ? (c.ownerName ?? "")
+        : sort === "commission"
+          ? c.commissionRate
+          : sort === "products"
+            ? c._count.products
+            : sort === "gross"
+              ? (grossMap.get(c.id) ?? 0)
+              : sort === "documents"
+                ? missingDocs(c).length // complets d'abord
+                : sort === "status"
+                  ? (c.active ? 0 : 1) // actifs d'abord
+                  : c.name,
+    dir,
+    (a, b) => a.name.localeCompare(b.name, "fr"),
+  );
+  const h = { sort, dir, baseParams: {} };
 
   return (
     <div className="mx-auto max-w-6xl">
@@ -87,20 +116,23 @@ export default async function CreatorsPage() {
         <table className="w-full min-w-[760px] text-left">
           <thead className="border-b border-line text-muted">
             <tr>
-              <th className="px-5 py-4 font-semibold">Marque / créateur</th>
-              <th className="px-5 py-4 text-right font-semibold">Commission</th>
-              <th className="px-5 py-4 text-right font-semibold">Produits actifs</th>
-              <th className="px-5 py-4 text-right font-semibold">CA du mois</th>
-              <th className="px-5 py-4 font-semibold">Documents</th>
-              <th className="px-5 py-4 font-semibold">Statut</th>
+              <th className="px-5 py-4 font-semibold whitespace-nowrap">
+                <SortLink label="Marque" field="brand" {...h} /> <span className="font-normal opacity-50">/</span>{" "}
+                <SortLink label="créateur" field="owner" {...h} />
+              </th>
+              <SortHeader label="Commission" field="commission" {...h} className="px-5 text-right" />
+              <SortHeader label="Produits actifs" field="products" {...h} className="px-5 text-right" />
+              <SortHeader label="CA du mois" field="gross" {...h} className="px-5 text-right" />
+              <SortHeader label="Documents" field="documents" {...h} className="px-5" />
+              <SortHeader label="Statut" field="status" {...h} className="px-5" />
               <th className="px-5 py-4">
                 <span className="sr-only">Actions</span>
               </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
-            {creators.map((c) => {
-              const missing = required.filter((t) => !c.documents.some((d) => d.type === t.type));
+            {sorted.map((c) => {
+              const missing = missingDocs(c);
               return (
                 <tr key={c.id} className="hover:bg-cream/60">
                   <td className="px-5 py-4">

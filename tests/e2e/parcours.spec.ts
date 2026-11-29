@@ -518,3 +518,34 @@ test("sécurité : formules refusées dans les noms de produits", async ({ page 
   await dialog.getByRole("button", { name: "Ajouter" }).click();
   await expect(dialog).toContainText("Le nom ne doit pas commencer par =, +, - ou @");
 });
+test("admin : tri des créateurs et des reversements", async ({ page }) => {
+  await loginOk(page, "admin@boutique.test", "admin123");
+  const col = async (n: number) => (await page.locator(`tbody tr td:nth-child(${n})`).allTextContents()).map((t) => t.trim());
+  const amount = (t: string) => Number(t.replace(/\s|€/g, "").split("(")[0]!.replace(",", "."));
+
+  // Créateurs : commission décroissante, puis marque Z → A
+  await page.goto("/admin/creators");
+  await page.getByRole("columnheader", { name: "Commission", exact: true }).getByRole("link").click();
+  await page.waitForURL(/sort=commission&dir=asc/);
+  await page.getByRole("columnheader", { name: "Commission", exact: true }).getByRole("link").click();
+  await page.waitForURL(/sort=commission&dir=desc/);
+  const rates = (await col(2)).map((t) => Number(t.replace(/\s|%/g, "").replace(",", ".")));
+  expect(rates.length).toBeGreaterThan(1);
+  expect(rates).toEqual([...rates].sort((a, b) => b - a));
+  await page.getByRole("link", { name: "Marque" }).click();
+  await page.waitForURL(/sort=brand&dir=asc/);
+  await page.getByRole("link", { name: "Marque" }).click();
+  await page.waitForURL(/sort=brand&dir=desc/);
+  const brands = (await page.locator("tbody tr td:nth-child(1) a").allTextContents()).map((t) => t.trim());
+  expect(brands).toEqual([...brands].sort((a, b) => b.localeCompare(a, "fr")));
+
+  // Reversements : le tri conserve le mois affiché
+  await page.goto("/admin/payouts");
+  const month = new URL(page.url()).searchParams.get("m");
+  await page.getByRole("columnheader", { name: "Net à reverser", exact: true }).getByRole("link").click();
+  await page.waitForURL(/sort=net&dir=asc/);
+  if (month) expect(new URL(page.url()).searchParams.get("m")).toBe(month);
+  const nets = (await col(5)).map(amount);
+  expect(nets).toEqual([...nets].sort((a, b) => a - b));
+  await expect(page.getByRole("columnheader", { name: "Net à reverser", exact: true })).toHaveAttribute("aria-sort", "ascending");
+});
