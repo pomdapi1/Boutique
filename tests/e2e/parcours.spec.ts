@@ -532,9 +532,9 @@ test("admin : tri des créateurs et des reversements", async ({ page }) => {
   const rates = (await col(2)).map((t) => Number(t.replace(/\s|%/g, "").replace(",", ".")));
   expect(rates.length).toBeGreaterThan(1);
   expect(rates).toEqual([...rates].sort((a, b) => b - a));
-  await page.getByRole("link", { name: "Marque" }).click();
+  await page.locator("thead").getByRole("link", { name: "Marque", exact: true }).click();
   await page.waitForURL(/sort=brand&dir=asc/);
-  await page.getByRole("link", { name: "Marque" }).click();
+  await page.locator("thead").getByRole("link", { name: "Marque", exact: true }).click();
   await page.waitForURL(/sort=brand&dir=desc/);
   const brands = (await page.locator("tbody tr td:nth-child(1) a").allTextContents()).map((t) => t.trim());
   expect(brands).toEqual([...brands].sort((a, b) => b.localeCompare(a, "fr")));

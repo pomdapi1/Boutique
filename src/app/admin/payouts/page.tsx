@@ -84,15 +84,15 @@ export default async function PayoutsPage({ searchParams }: { searchParams: SP }
         <EmptyState>Aucune vente attribuée sur ce mois.</EmptyState>
       ) : (
         <div className="card overflow-x-auto">
-          <table className="w-full min-w-[900px] text-left">
+          <table className="w-full min-w-[840px] text-left">
             <thead className="border-b border-line text-muted">
               <tr>
-                <SortHeader label="Créateur" field="creator" {...h} className="px-4" />
-                <SortHeader label="CA brut" field="gross" {...h} className="px-4 text-right" />
-                <SortHeader label="Frais SumUp" field="fee" {...h} className="px-4 text-right" />
-                <SortHeader label="Commission" field="commission" {...h} className="px-4 text-right" />
-                <SortHeader label="Net à reverser" field="net" {...h} className="px-4 text-right" />
-                <SortHeader label="Statut" field="status" {...h} className="px-4" />
+                <SortHeader label="Créateur" field="creator" {...h} className="px-3" />
+                <SortHeader label="CA brut" field="gross" {...h} className="px-3 text-right" />
+                <SortHeader label="Frais SumUp" field="fee" {...h} className="px-3 text-right" />
+                <SortHeader label="Commission" field="commission" {...h} className="px-3 text-right" />
+                <SortHeader label="Net à reverser" field="net" {...h} className="px-3 text-right" />
+                <SortHeader label="Statut" field="status" {...h} className="px-3" />
                 <th>
                   <span className="sr-only">Actions</span>
                 </th>
@@ -104,14 +104,14 @@ export default async function PayoutsPage({ searchParams }: { searchParams: SP }
                 const drift = payout && payout.netCents !== computed.netCents;
                 return (
                   <tr key={creator.id}>
-                    <td className="px-4 py-3 font-medium">{creator.name}</td>
-                    <td className="px-4 py-3 text-right">{euros(v.grossCents)}</td>
-                    <td className="px-4 py-3 text-right">{euros(v.feeCents)}</td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="px-3 py-3 font-medium">{creator.name}</td>
+                    <td className="px-3 py-3 text-right">{euros(v.grossCents)}</td>
+                    <td className="px-3 py-3 text-right">{euros(v.feeCents)}</td>
+                    <td className="px-3 py-3 text-right">
                       {euros(v.commissionCents)} <span className="text-xs text-muted">({Math.round(creator.commissionRate * 100)} %)</span>
                     </td>
-                    <td className="px-4 py-3 text-right font-semibold">{euros(v.netCents)}</td>
-                    <td className="px-4 py-3">
+                    <td className="px-3 py-3 text-right font-semibold">{euros(v.netCents)}</td>
+                    <td className="px-3 py-3">
                       {!payout ? (
                         <Pill>{ongoing ? "Provisoire" : "Non clôturé"}</Pill>
                       ) : payout.paidAt ? (
@@ -125,7 +125,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: SP }
                         </div>
                       )}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-3 py-3">
                       <div className="flex justify-end gap-2">
                         <a className="btn btn-ghost btn-sm" href={`/api/export/sales?creator=${creator.id}&m=${month}`} title="Relevé PDF">
                           <FileText size={16} />
@@ -152,11 +152,11 @@ export default async function PayoutsPage({ searchParams }: { searchParams: SP }
             </tbody>
             <tfoot className="border-t-2 border-line font-bold">
               <tr>
-                <td className="px-4 py-4">Total</td>
-                <td className="px-4 py-4 text-right">{euros(tot.gross)}</td>
-                <td className="px-4 py-4 text-right">{euros(tot.fee)}</td>
-                <td className="px-4 py-4 text-right">{euros(tot.com)}</td>
-                <td className="px-4 py-4 text-right">{euros(tot.net)}</td>
+                <td className="px-3 py-4">Total</td>
+                <td className="px-3 py-4 text-right">{euros(tot.gross)}</td>
+                <td className="px-3 py-4 text-right">{euros(tot.fee)}</td>
+                <td className="px-3 py-4 text-right">{euros(tot.com)}</td>
+                <td className="px-3 py-4 text-right">{euros(tot.net)}</td>
                 <td colSpan={2} />
               </tr>
             </tfoot>

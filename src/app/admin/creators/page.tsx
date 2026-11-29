@@ -116,16 +116,16 @@ export default async function CreatorsPage({ searchParams }: { searchParams: Pro
         <table className="w-full min-w-[760px] text-left">
           <thead className="border-b border-line text-muted">
             <tr>
-              <th className="px-5 py-4 font-semibold whitespace-nowrap">
+              <th className="px-3 py-4 font-semibold whitespace-nowrap">
                 <SortLink label="Marque" field="brand" {...h} /> <span className="font-normal opacity-50">/</span>{" "}
                 <SortLink label="créateur" field="owner" {...h} />
               </th>
-              <SortHeader label="Commission" field="commission" {...h} className="px-5 text-right" />
-              <SortHeader label="Produits actifs" field="products" {...h} className="px-5 text-right" />
-              <SortHeader label="CA du mois" field="gross" {...h} className="px-5 text-right" />
-              <SortHeader label="Documents" field="documents" {...h} className="px-5" />
-              <SortHeader label="Statut" field="status" {...h} className="px-5" />
-              <th className="px-5 py-4">
+              <SortHeader label="Commission" field="commission" {...h} className="px-3 text-right" />
+              <SortHeader label="Produits actifs" field="products" {...h} className="px-3 text-right" wrap />
+              <SortHeader label="CA du mois" field="gross" {...h} className="px-3 text-right" />
+              <SortHeader label="Documents" field="documents" {...h} className="px-3" />
+              <SortHeader label="Statut" field="status" {...h} className="px-3" />
+              <th className="px-3 py-4">
                 <span className="sr-only">Actions</span>
               </th>
             </tr>
@@ -135,7 +135,7 @@ export default async function CreatorsPage({ searchParams }: { searchParams: Pro
               const missing = missingDocs(c);
               return (
                 <tr key={c.id} className="hover:bg-cream/60">
-                  <td className="px-5 py-4">
+                  <td className="px-3 py-4">
                     <Link href={`/admin/creators/${c.id}`} className="font-semibold hover:underline">
                       {c.name}
                     </Link>
@@ -143,14 +143,14 @@ export default async function CreatorsPage({ searchParams }: { searchParams: Pro
                       {c.ownerName ?? <span className="italic">nom du créateur à renseigner</span>} · {c.user?.email ?? <span className="font-medium text-amber-700">sans accès</span>}
                     </div>
                   </td>
-                  <td className="px-5 py-4 text-right">{Math.round(c.commissionRate * 1000) / 10} %</td>
-                  <td className="px-5 py-4 text-right">{c._count.products}</td>
-                  <td className="px-5 py-4 text-right">{euros(grossMap.get(c.id) ?? 0)}</td>
-                  <td className="px-5 py-4">
+                  <td className="px-3 py-4 text-right">{Math.round(c.commissionRate * 1000) / 10} %</td>
+                  <td className="px-3 py-4 text-right">{c._count.products}</td>
+                  <td className="px-3 py-4 text-right">{euros(grossMap.get(c.id) ?? 0)}</td>
+                  <td className="px-3 py-4">
                     {missing.length === 0 ? <Pill tone="green">Complet</Pill> : <Pill tone="amber">Manque : {missing.map((t) => t.label).join(", ")}</Pill>}
                   </td>
-                  <td className="px-5 py-4">{c.active ? <Pill tone="green">Actif</Pill> : <Pill>Désactivé</Pill>}</td>
-                  <td className="px-5 py-4 text-right">
+                  <td className="px-3 py-4">{c.active ? <Pill tone="green">Actif</Pill> : <Pill>Désactivé</Pill>}</td>
+                  <td className="px-3 py-4 text-right">
                     <DeleteCreatorButton
                       compact
                       creator={{
