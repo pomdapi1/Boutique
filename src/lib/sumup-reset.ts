@@ -19,7 +19,8 @@ import { formulaError, looksLikeFormula } from "./text";
 import { effectiveItemName } from "./product-import";
 import { norm, productNameFromItemName, type SheetError, type SheetRow } from "./product-sheet";
 import { notifyAllCreators } from "./notifications";
-import { SumUpClient, normalizeSumUpTransaction } from "./sumup/client";
+import { SumUpClient, normalizeSumUpTransaction, parseCatalogReference } from "./sumup/client";
+import { normalizeReference } from "./reference";
 
 /** 500 pages de 100 transactions : au-delà, choisir une date de départ plus récente. */
 const MAX_HISTORY_PAGES = 500;
@@ -149,7 +150,44 @@ export async function planReset(rows: SheetRow[], parseErrors: SheetError[]): Pr
   };
 }
 
-export type SalesFetch = { transactions: NormalizedTransaction[]; mode: "live" | "mock" | "off" };
+/** Références d'un article de la caisse, lues sur les lignes de l'API Sales. */
+export type CatalogInfo = { sku: string; itemId: string | null; variantId: string | null };
+/**
+ * Index des articles vendus par nom (normalisé, tel que sur la ligne de vente) ; null = nom ambigu
+ * (plusieurs SKU pour le même nom, ex. même nom d'article chez deux marques). `error` si l'API Sales
+ * n'a pas pu être lue.
+ */
+export type CatalogIndex = { byName: Map<string, CatalogInfo | null>; error?: string };
+
+export type SalesFetch = { transactions: NormalizedTransaction[]; mode: "live" | "mock" | "off"; catalog?: CatalogIndex };
+
+/**
+ * Références SKU et identifiants des articles vendus depuis `since`, via l'API Sales.
+ * Ne lève jamais d'erreur : en cas d'échec (droits, format inattendu…), index vide + message,
+ * et la réinitialisation se fait sans références.
+ */
+export async function fetchCatalogIndex(client: SumUpClient, since: Date): Promise<CatalogIndex> {
+  const byName = new Map<string, CatalogInfo | null>();
+  try {
+    const { sales, truncated } = await client.listSales(since, MAX_HISTORY_PAGES * 4);
+    // Ventes de la plus récente à la plus ancienne : la première référence rencontrée est la plus à jour
+    for (const s of sales)
+      for (const it of s.items ?? []) {
+        const name = it.name?.trim();
+        const sku = it.references?.sku?.trim();
+        if (!name || !sku) continue;
+        const key = normalize(name);
+        const info = { sku, ...parseCatalogReference(it.references?.catalog_reference) };
+        const known = byName.get(key);
+        if (known === undefined) byName.set(key, info);
+        // Même nom, autre SKU : ambigu, sauf s'il s'agit du même article (SKU changé depuis, on garde le plus récent)
+        else if (known && normalize(known.sku) !== normalize(sku) && !(known.itemId && known.itemId === info.itemId)) byName.set(key, null);
+      }
+    return truncated ? { byName, error: "historique des ventes tronqué : références partielles." } : { byName };
+  } catch (e) {
+    return { byName, error: e instanceof Error ? e.message : String(e) };
+  }
+}
 
 /** Nombre de ventes SumUp réussies depuis `since` (aperçu, sans le détail des articles). */
 export async function countSumUpSales(since: Date): Promise<number | null> {
@@ -162,8 +200,11 @@ export async function countSumUpSales(since: Date): Promise<number | null> {
   return items.filter((i) => i.status === "SUCCESSFUL" && new Date(i.timestamp) >= since).length;
 }
 
-/** Télécharge les ventes réussies depuis `since`, avec le détail des articles. Ne modifie rien. */
-export async function fetchSumUpSales(since: Date): Promise<SalesFetch> {
+/**
+ * Télécharge les ventes réussies depuis `since`, avec le détail des articles. Ne modifie rien.
+ * withCatalog : lit aussi l'API Sales pour retrouver les références SKU (mode sans export CSV).
+ */
+export async function fetchSumUpSales(since: Date, opts: { withCatalog?: boolean } = {}): Promise<SalesFetch> {
   const cfg = sumupConfig();
   if (cfg.mode !== "live") return { transactions: [], mode: cfg.mode };
   if (!cfg.apiKey || !cfg.merchantCode) throw new Error("SUMUP_API_KEY ou SUMUP_MERCHANT_CODE manquant.");
@@ -184,7 +225,8 @@ export async function fetchSumUpSales(since: Date): Promise<SalesFetch> {
     }),
   );
   transactions.sort((a, b) => a.occurredAt.getTime() - b.occurredAt.getTime());
-  return { transactions, mode: cfg.mode };
+  const catalog = opts.withCatalog ? await fetchCatalogIndex(client, since) : undefined;
+  return { transactions, mode: cfg.mode, ...(catalog ? { catalog } : {}) };
 }
 
 export async function applyReset(adminId: string, plan: ResetPlan, sales: SalesFetch, startedAt: Date) {
@@ -282,7 +324,9 @@ export async function applyReset(adminId: string, plan: ResetPlan, sales: SalesF
 export function productsFromSales(
   transactions: NormalizedTransaction[],
   creatorNames: string[],
-): { rows: SheetRow[]; skipped: string[] } {
+  /** Références SKU / identifiants lus sur l'API Sales (facultatif). */
+  catalog?: Map<string, CatalogInfo | null>,
+): { rows: SheetRow[]; skipped: string[]; withSku: number } {
   const known = new Map(creatorNames.map((n) => [norm(n), n]));
   const byKey = new Map<string, SheetRow>();
   const skipped = new Map<string, string>();
@@ -331,7 +375,34 @@ export function productsFromSales(
       });
     }
   }
-  return { rows: [...byKey.values()], skipped: [...skipped].map(([name, why]) => `« ${name} » : ${why}`) };
+  const rows = [...byKey.values()];
+
+  // Références SKU et identifiants SumUp de l'API Sales : par nom d'article exact,
+  // sinon par nom sans la marque s'il n'est porté que par un seul article.
+  let withSku = 0;
+  if (catalog?.size) {
+    const seenSku = new Set<string>();
+    for (const r of rows) {
+      const short = normalize(productNameFromItemName(r.itemName, r.brand!));
+      // null = nom ambigu (même nom, SKU différents) : jamais utilisé
+      const full = catalog.get(normalize(r.itemName));
+      const info = full !== undefined ? full : catalog.get(short);
+      if (!info) continue;
+      r.itemId = info.itemId;
+      r.variantId = info.variantId;
+      const ref = normalizeReference(info.sku);
+      if ("error" in ref) continue;
+      const key = `${norm(r.brand!)}|${ref.value}`;
+      if (seenSku.has(key)) {
+        skipped.set(r.itemName, `SKU ${ref.value} déjà utilisé par un autre article de la marque : recréé sans référence`);
+        continue;
+      }
+      seenSku.add(key);
+      r.reference = ref.value;
+      withSku++;
+    }
+  }
+  return { rows, skipped: [...skipped].map(([name, why]) => `« ${name} » : ${why}`), withSku };
 }
 
 /** Confirmation saisie : « réinitialiser », sans tenir compte des accents ni de la casse. */

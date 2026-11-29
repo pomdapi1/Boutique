@@ -36,6 +36,24 @@ export type SumUpTransactionDetail = SumUpHistoryItem & {
   }[];
 };
 
+/** Vente de l'API Sales (champs utilisés uniquement). */
+export type SumUpSale = {
+  id: string;
+  created_at?: string;
+  closed_at?: string;
+  items?: {
+    type?: string;
+    name?: string;
+    references?: { sku?: string; catalog_reference?: string };
+  }[];
+};
+
+/** « urn:sumup:pos:variant:MARCHAND:ITEM_ID:VARIANT_ID » → identifiants de l'article dans la caisse. */
+export function parseCatalogReference(ref: string | undefined): { itemId: string | null; variantId: string | null } {
+  const m = /^urn:sumup:pos:variant:[^:]*:([^:]+):([^:]+)$/.exec(ref ?? "");
+  return m ? { itemId: m[1]!, variantId: m[2]! } : { itemId: null, variantId: null };
+}
+
 export class SumUpClient {
   constructor(
     private apiKey: string,
@@ -44,7 +62,8 @@ export class SumUpClient {
 
   private async get<T>(path: string): Promise<T> {
     const res = await fetch(`${BASE_URL}${path}`, {
-      headers: { Authorization: `Bearer ${this.apiKey}`, Accept: "application/json" },
+      // User-Agent exigé par l'API Sales (réponse 412 sans lui) ; nom générique, sans donnée personnelle
+      headers: { Authorization: `Bearer ${this.apiKey}`, Accept: "application/json", "User-Agent": "boutique-sumup-sync/1.0" },
       cache: "no-store",
     });
     if (!res.ok) {
@@ -80,6 +99,28 @@ export class SumUpClient {
       query = next.startsWith("?") ? next : `?${next}`;
     }
     return { items: all, truncated: true };
+  }
+
+  /**
+   * Ventes (API Sales, détail des lignes avec SKU) clôturées depuis `since`. L'API les renvoie de la plus
+   * récente à la plus ancienne, 25 par page, sans filtre de date : on s'arrête à la première page
+   * entièrement antérieure à `since`. `truncated` = limite de pages atteinte avant.
+   */
+  async listSales(since: Date, maxPages: number): Promise<{ sales: SumUpSale[]; truncated: boolean }> {
+    const base = `/v1.0/merchants/${encodeURIComponent(this.merchantCode)}/sales?pagination_limit=25`;
+    const sales: SumUpSale[] = [];
+    let token: string | undefined;
+    for (let page = 0; page < maxPages; page++) {
+      const data = await this.get<{ items?: SumUpSale[]; pagination_token?: string }>(
+        token ? `${base}&pagination_token=${encodeURIComponent(token)}` : base,
+      );
+      const items = data.items ?? [];
+      const recent = items.filter((s) => new Date(s.closed_at ?? s.created_at ?? 0) >= since);
+      sales.push(...recent);
+      token = data.pagination_token;
+      if (!token || items.length === 0 || recent.length === 0) return { sales, truncated: false };
+    }
+    return { sales, truncated: true };
   }
 
   getTransaction(id: string) {

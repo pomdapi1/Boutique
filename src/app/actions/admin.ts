@@ -336,14 +336,15 @@ export async function importAllProductsAction(_p: ImportState, fd: FormData): Pr
 async function buildResetPlan(csvText: string | null, sales: SalesFetch | null) {
   if (csvText !== null) {
     const { rows, errors, warnings } = readCsv(csvText, { admin: true, reset: true });
-    return { plan: await planReset(rows, errors), skipped: warnings.map((w) => `Ligne ${w.line} : ${w.message}`) };
+    return { plan: await planReset(rows, errors), skipped: warnings.map((w) => `Ligne ${w.line} : ${w.message}`), apiSku: null };
   }
   const creators = await prisma.creator.findMany({ select: { name: true } });
-  const derived = productsFromSales(sales?.transactions ?? [], creators.map((c) => c.name));
+  const derived = productsFromSales(sales?.transactions ?? [], creators.map((c) => c.name), sales?.catalog?.byName);
   const plan = await planReset(derived.rows, []);
   // Mode API : une ligne de vente inexploitable n'empêche pas la réinitialisation (vente « à attribuer »)
   const skipped = [...derived.skipped, ...plan.errors.map((e) => e.message)];
-  return { plan: { ...plan, errors: [] }, skipped };
+  const apiSku = sales?.catalog ? { found: derived.withSku, total: plan.products.length, error: sales.catalog.error } : null;
+  return { plan: { ...plan, errors: [] }, skipped, apiSku };
 }
 
 /**
@@ -367,13 +368,13 @@ export async function resetFromSumUpAction(_p: ResetState, fd: FormData): Promis
   let previewSales: SalesFetch | null = null;
   try {
     if (csvText === null) {
-      previewSales = await fetchSumUpSales(since);
+      previewSales = await fetchSumUpSales(since, { withCatalog: true });
       salesToImport = previewSales.mode === "live" ? previewSales.transactions.length : null;
     } else salesToImport = await countSumUpSales(since);
   } catch (e) {
     return { error: `SumUp : ${e instanceof Error ? e.message : String(e)} Rien n'a été modifié.` };
   }
-  const { plan, skipped } = await buildResetPlan(csvText, previewSales);
+  const { plan, skipped, apiSku } = await buildResetPlan(csvText, previewSales);
   const newKeys = new Set(plan.newCreators);
   const byBrand = new Map<string, number>();
   for (const p of plan.products) byBrand.set(p.brand, (byBrand.get(p.brand) ?? 0) + 1);
@@ -390,6 +391,7 @@ export async function resetFromSumUpAction(_p: ResetState, fd: FormData): Promis
       newCreators: plan.newCreators,
       creatorsWithoutProducts: plan.creatorsWithoutProducts,
       salesToImport,
+      apiSku,
       current: plan.current,
     },
   };
@@ -410,7 +412,7 @@ export async function resetFromSumUpAction(_p: ResetState, fd: FormData): Promis
     const result = await withSumUpLock(async () => {
       // Téléchargement complet AVANT toute suppression : une erreur SumUp n'efface rien.
       // Le plan est recalculé sur ces données fraîches (ventes passées depuis l'aperçu).
-      const sales = await fetchSumUpSales(since);
+      const sales = await fetchSumUpSales(since, { withCatalog: csvText === null });
       const fresh = (await buildResetPlan(csvText, sales)).plan;
       if (fresh.errors.length) throw new Error("le fichier contient des erreurs.");
       if (fresh.products.length === 0) throw new Error("aucun produit à recréer.");

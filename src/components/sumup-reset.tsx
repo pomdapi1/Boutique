@@ -219,11 +219,27 @@ function ResetForm({
             <ul className="mt-1 space-y-0.5 text-sm">
               <li>{s.salesToImport === null ? "aucune vente (mode simulation)" : `${s.salesToImport} vente(s) depuis le ${s.since} (API)`}</li>
               <li>
-                {s.products} produit(s) actifs {s.source === "api" ? "(articles vendus, sans référence ni stock)" : "(export CSV : références SKU et stocks)"}
+                {s.products} produit(s) actifs {s.source === "api" ? "(articles vendus, stock 0)" : "(export CSV : références SKU et stocks)"}
               </li>
+              {s.apiSku && !s.apiSku.error && (
+                <li>
+                  {s.apiSku.found} / {s.apiSku.total} avec leur référence SKU (API SumUp)
+                </li>
+              )}
               <li>{s.newCreators.length} nouveau(x) créateur(s), sans accès</li>
             </ul>
           </div>
+          {s.source === "api" && (
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 sm:col-span-2">
+              {s.apiSku?.error
+                ? `Références SKU non lues via l'API SumUp (${s.apiSku.error}). `
+                : s.apiSku && s.apiSku.found < s.apiSku.total
+                  ? `${s.apiSku.total - s.apiSku.found} produit(s) sans référence SKU trouvée dans les ventes. `
+                  : ""}
+              Les stocks ne sont pas fournis par l&apos;API SumUp : tous seront à 0. Ajoutez l&apos;export CSV des articles pour reprendre les
+              stocks et toutes les références.
+            </p>
+          )}
           {s.source === "api" && s.products < s.current.products && (
             <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 sm:col-span-2">
               {s.current.products} produit(s) aujourd&apos;hui, {s.products} recréé(s) : les articles non vendus depuis le {s.since} disparaîtront du

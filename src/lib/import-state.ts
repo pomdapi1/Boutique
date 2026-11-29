@@ -26,6 +26,8 @@ export type ResetState = {
     creatorsWithoutProducts: string[];
     /** null = SumUp en mode simulation (aucune vente importée). */
     salesToImport: number | null;
+    /** Mode api : références SKU retrouvées via l'API Sales (null en mode fichier ou simulation). */
+    apiSku: { found: number; total: number; error?: string } | null;
     current: { products: number; sales: number; payouts: number; requests: number };
   };
   result?: { message: string };
