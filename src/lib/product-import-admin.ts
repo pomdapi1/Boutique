@@ -14,7 +14,7 @@ import { notifyCreator } from "./notifications";
 import { getDefaultVatRate } from "./settings";
 import { vatLabel } from "./constants";
 import { formulaError, looksLikeFormula } from "./text";
-import { effectiveItemName, productsToSumUpCsv } from "./product-import";
+import { effectiveItemName, exportItemName, productsToSumUpCsv } from "./product-import";
 import { norm, productNameFromItemName, type SheetError, type SheetRow } from "./product-sheet";
 
 // ---------- Export ----------
@@ -65,7 +65,13 @@ export async function planAdminImport(rows: SheetRow[], parseErrors: SheetError[
   const creatorById = new Map(creators.map((c) => [c.id, c]));
   const byItemId = new Map(products.filter((p) => p.sumupItemId).map((p) => [p.sumupItemId!, p]));
   const byRef = new Map(products.filter((p) => p.reference).map((p) => [`${p.creatorId}|${p.reference}`, p]));
-  const byItemName = new Map(products.map((p) => [`${p.creatorId}|${normalize(effectiveItemName(p, creatorById.get(p.creatorId)?.name ?? ""))}`, p]));
+  // Nom de caisse enregistré, et nom tel qu'écrit dans l'export (ancien format avec code converti)
+  const byItemName = new Map(
+    products.flatMap((p) => {
+      const brand = creatorById.get(p.creatorId)?.name ?? "";
+      return [effectiveItemName(p, brand), exportItemName(p, brand)].map((n) => [`${p.creatorId}|${normalize(n)}`, p] as const);
+    }),
+  );
 
   /** Marque : colonne Category, sinon début de l'Item name (« Marque - Nom », la marque pouvant contenir « - »). */
   function findCreator(r: SheetRow) {
@@ -128,8 +134,10 @@ export async function planAdminImport(rows: SheetRow[], parseErrors: SheetError[
     if (r.priceCents !== product.priceCents) changes.priceCents = r.priceCents;
     if (r.vatRate !== undefined && r.vatRate !== product.vatRate) changes.vatRate = r.vatRate;
     // Nom d'article de la caisse : enregistré s'il diffère du nom effectif après changement de nom
-    const effective = effectiveItemName({ name: changes.name ?? product.name, sumupName: product.sumupName }, creator.name);
-    if (normalize(r.itemName) !== normalize(effective)) changes.sumupName = r.itemName;
+    // (un fichier exporté sans modification ne change rien, même pour un ancien nom « 012 - Nom - Marque »)
+    const named = { name: changes.name ?? product.name, sumupName: product.sumupName };
+    const sameName = [effectiveItemName(named, creator.name), exportItemName(named, creator.name)].some((n) => normalize(n) === normalize(r.itemName));
+    if (!sameName) changes.sumupName = r.itemName;
     if (r.itemId && r.itemId !== product.sumupItemId) changes.sumupItemId = r.itemId;
     if (r.variantId && r.variantId !== product.sumupVariantId) changes.sumupVariantId = r.variantId;
     const stockTo = r.quantity !== null && r.quantity !== product.stock ? r.quantity : null;

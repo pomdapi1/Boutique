@@ -121,7 +121,10 @@ export async function planImport(creator: { id: string; name: string }, rows: Sh
   const products = await prisma.product.findMany({ where: { creatorId: creator.id, status: { not: "ARCHIVED" } } });
   const byItemId = new Map(products.filter((p) => p.sumupItemId).map((p) => [p.sumupItemId!, p]));
   const byRef = new Map(products.filter((p) => p.reference).map((p) => [p.reference!, p]));
-  const byItemName = new Map(products.map((p) => [normalize(effectiveItemName(p, creator.name)), p]));
+  // Nom de caisse enregistré, et nom tel qu'écrit dans l'export (ancien format avec code converti)
+  const byItemName = new Map(
+    products.flatMap((p) => [effectiveItemName(p, creator.name), exportItemName(p, creator.name)].map((n) => [normalize(n), p] as const)),
+  );
 
   const plan: ImportPlan = { creates: [], updates: [], unchanged: 0, errors };
   const touched = new Set<string>();
