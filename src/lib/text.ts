@@ -19,6 +19,14 @@ export function formulaError(what: string): string {
   return `${what} ne doit pas commencer par =, +, - ou @ (risque de formule à l'ouverture dans Excel).`;
 }
 
+/**
+ * Retire le code interne « 012 - » placé devant un nom de produit dans les notifications
+ * enregistrées avant sa suppression de l'affichage (début de texte, de ligne, ou après « · »).
+ */
+export function stripProductCodes(s: string): string {
+  return s.replace(/(^|\n|· )\d{3,4} - /g, "$1");
+}
+
 /** Nombre de caractères tel qu'un humain le compte (un emoji = 1). */
 export function charCount(s: string): number {
   return Array.from(s).length;

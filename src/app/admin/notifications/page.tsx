@@ -1,6 +1,7 @@
 import { Trash2 } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { relativeLabel } from "@/lib/dates";
+import { stripProductCodes } from "@/lib/text";
 import { PageHeader } from "@/components/ui";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { deleteNotificationAction, sendNotificationAction } from "@/app/actions/admin";
@@ -57,7 +58,7 @@ export default async function AdminNotificationsPage() {
               <li key={n.id} className="flex gap-4 px-5 py-4">
                 <div className="flex-1">
                   <div className="font-medium">{n.title}</div>
-                  <div className="text-sm whitespace-pre-line text-muted">{n.body}</div>
+                  <div className="text-sm whitespace-pre-line text-muted">{stripProductCodes(n.body)}</div>
                   <div className="mt-1 text-xs text-muted">
                     {n.creator ? n.creator.name : "Tous les créateurs"} · {relativeLabel(n.createdAt)} · lue {n._count.reads} fois
                   </div>

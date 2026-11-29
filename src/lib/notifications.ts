@@ -1,5 +1,6 @@
 import { prisma } from "./db";
 import type { Prisma } from "@prisma/client";
+import { stripProductCodes } from "./text";
 
 type NotifyInput = {
   kind: string;
@@ -35,5 +36,6 @@ export async function listNotificationsFor(user: { id: string; role: string; cre
     take,
     include: { reads: { where: { userId: user.id }, select: { userId: true } } },
   });
-  return items.map(({ reads, ...n }) => ({ ...n, read: reads.length > 0 }));
+  // Anciennes notifications : code interne retiré à l'affichage
+  return items.map(({ reads, ...n }) => ({ ...n, body: stripProductCodes(n.body), read: reads.length > 0 }));
 }
